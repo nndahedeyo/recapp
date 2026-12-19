@@ -90,6 +90,9 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   await B.click('[data-act="rec"]'); await until(() => B.evaluate(() => !!window.__lastPlay)); await sleep(6000); await B.click('[data-act="recstop"]');
   await until(() => B.evaluate(() => { const d = window.__recapp.draft().snd; return !!(d && d.pcm); }));
   const r = await B.evaluate(() => { const d = window.__recapp.draft().snd, T = window.__lastTake; return {how: T.how, on: __onset(d.pcm, d.sr), cut: __db(T.raw, d.sr, 2.0, 3.0) - __db(d.pcm, d.sr, 2.0, 3.0)}; });
+  check("止めると、波の形・⟦ ⟧ 切る・▶ ■ ↺ ✦ ‹ › が出る", await B.evaluate(() => !!document.getElementById("wave") && !!document.getElementById("ta") && !!document.getElementById("tb") && ["playdraft", "stop", "dropsnd", "rv", "nudge"].every(a => document.querySelector(`#cmp [data-act="${a}"]`))));
+  await B.click('#cmp [data-act="rv"]'); check("✦ で響きを入れられる", await B.evaluate(() => window.__recapp.draft().snd.rv === true));
+  await B.click('#cmp [data-act="rv"]');
   check("流しながら録ると、始まりを合わせ（1ms 以内）、流した音を差し引く（15dB 以上）", r.how === "聞こえた音" && Math.abs(r.on - .25) <= .001 && r.cut >= 15, JSON.stringify(r));
   await B.fill("#cw", "ハモりを重ねた"); await B.click('[data-act="layer"]');
   const lb = await until(() => A.evaluate(id => window.__recapp.layersOf(id).some(l => l.word === "ハモりを重ねた"), a1)) && await A.evaluate(id => window.__recapp.layersOf(id)[0].id, a1);
@@ -122,7 +125,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const lm = await A.evaluate(() => { const sr = 48000, n = sr * 2, x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = .3 * Math.sin(i * .05) + (i > sr && i < sr + 200 ? 1.2 * Math.sin(i * .3) : 0); const y = Float32Array.from(x); limit([y], sr, 10 ** (-1 / 20)); let pk = 0; for (const v of y) pk = Math.max(pk, Math.abs(v)); let same = 0; for (let i = 0; i < sr * .9; i++) same = Math.max(same, Math.abs(y[i] - x[i])); return {pk, same}; });
   check("リミッターは、山を -1dB までに抑え、山のないところは変えない", lm.pk <= .8913 && lm.same < 1e-6, JSON.stringify(lm));
   // テスト版だけ：試しの音
-  const D = await dev("D"); const n0 = await D.evaluate(() => window.__recapp.items.size); await D.click('[data-act="seed"]');
+  const D = await dev("D"); await D.evaluate(() => localStorage.setItem("recapp-test.seeded", "1"));   // 前の版で押した人でも入る
+  const n0 = await D.evaluate(() => window.__recapp.items.size); await D.click('[data-act="seed"]');
   check("試しの音を入れると、曲・重ね・書き出し・ラジオのリレーが入る", await until(() => D.evaluate(n0 => { const h = window.__recapp, its = [...h.items.values()]; const r2 = its.find(x => x.word === "2番目、話しました"); return h.items.size >= n0 + 6 && !!r2 && r2.snd.o === 4000; }, n0), 25000));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));

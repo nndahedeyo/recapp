@@ -92,6 +92,18 @@ a.btn{text-decoration:none;color:inherit;display:inline-block}
 .att{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:12px;color:var(--sub);align-items:center}
 .att span{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px 9px}
 .att button{border:0;background:none;color:var(--sub);cursor:pointer;font-size:13px;min-width:26px}
+.ed{display:grid;gap:6px;width:100%}
+.att .ed span,.att .ed button{border-radius:10px}.att .ed .rng span{border:0;background:none;padding:0;min-width:0}
+.wave{width:100%;height:72px;display:block;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden;width:100%}
+.meter i{display:block;height:100%;background:var(--moss);width:0;transition:width .06s}
+.meter.hot i{background:var(--fruit)}
+.tim{font-variant-numeric:tabular-nums;font-size:20px}
+.rng{display:grid;grid-template-columns:20px minmax(0,1fr) 40px;align-items:center;gap:8px;font-size:15px}
+.rng input{width:100%;accent-color:var(--moss)}
+.eb{display:flex;gap:6px;flex-wrap:wrap}
+.eb button{min-width:38px;height:34px;border:1px solid var(--line);background:var(--card);border-radius:10px;font-size:15px}
+.eb button.on{background:var(--moss);color:#fff;border-color:var(--moss)}
 .att .nt{border:0;background:none;padding:0;flex-basis:100%;font-size:11px}
 .acts{display:flex;gap:6px;margin-top:7px;align-items:center}
 .acts .tools{display:flex;gap:5px;flex:none;margin-right:auto}
@@ -262,6 +274,15 @@ const nameOf = it => it.word || (it.snd ? "♪ 録音 " + secOf(it.snd.d) : "…
 // ---------- 音：重ねて流す・重ねて録る ----------
 let AC = null; const bufs = new Map(), pend = new Map(); let bsz = 0, playing = [], recState = null, nowMix = null;
 const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)({latencyHint: "interactive"}));
+let UNL = false;
+function unlock() {   // 押したその場で音の出口を開く（iPhone は、最初に押したときでないと鳴らない・消音スイッチでも音楽として鳴らす）
+  try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) {}
+  const c = ac(); if (c.state !== "running") c.resume().catch(() => {});
+  if (!UNL) { UNL = true; try { const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) {} }
+  return c;
+}
+addEventListener("pointerdown", () => unlock(), {capture: true, passive: true});
+
 const BMAX = 24e6, MIXN = 16;   // 取り置く音は約100MBまで（古いものから手放す）。17層からは、先に1本にまとめて流す
 async function sha256(buf) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function hold(x, b) { bufs.set(x, b); bsz += b.length * b.numberOfChannels; for (const [k, v] of bufs) { if (bsz <= BMAX || k === x) break; bufs.delete(k); bsz -= v.length * v.numberOfChannels; } }
@@ -310,10 +331,13 @@ function mixDown(ps, sr, ch, len) {   // いくつもの層を、1本の音に�
 let live = new Map();   // 流しているあいだも、音量と左右はすぐ効く
 function liveSet(tid, m) { for (const v of live.get(tid) || []) { v.n.g.gain.value = m.on ? v.lg * m.g : 0; if (v.n.pn) v.n.pn.pan.value = Math.max(-1, Math.min(1, v.lp + m.p)) || 1e-6; } }
 async function playMany(ls) {   // いくつもの層を、同じ時刻から重ねて流す
-  stop(); if (!ls.length) return 0; const c = ac(); if (c.state === "suspended") await c.resume();
+  stop(); if (!ls.length) return 0; const c = unlock(); if (c.state !== "running") await c.resume().catch(() => {});
   let n = 0; const tot = ls.filter(l => !l.b && !bufs.has(l.snd.x)).length;
   const bs = await Promise.all(ls.map(l => (l.b ? Promise.resolve(l.b) : bufOf(l.snd)).then(b => { if (tot > 2 && !l.b) toast(`音を読み込んでいます ${++n} / ${tot}`); return b; }).catch(() => null)));
   const ps = ls.map((l, i) => ({b: bs[i], g: l.g, o: l.o || 0, p: l.p || 0, tid: l.tid, lg: l.lg, lp: l.lp, x: l.snd ? l.snd.x : "draft"})).filter(p => p.b);
+  if (!ps.length) { toast("⚠ 置き場から音を取れませんでした（つながりを確かめて、もう一度）"); return 0; }
+  if (ps.length < ls.length) toast(`⚠ ${ls.length - ps.length} つの音を取れませんでした`);
+  if (c.state !== "running") { toast("⚠ 音を鳴らせませんでした。もう一度 ▶ を"); return 0; }
   const out = ps.length > MIXN ? [{b: await mixDown(ps, c.sampleRate, 2, Math.ceil(spanOf(ps) * c.sampleRate)), g: 1, o: 0}] : ps;
   const t0 = c.currentTime + .15;
   live = new Map();
@@ -331,7 +355,7 @@ async function recStart(base) {
   try { if (!WK) WK = c.audioWorklet.addModule("rec.worklet.js"); await WK; } catch (e) { WK = null; st.getTracks().forEach(t => t.stop()); session(); return toast("この端末では録音できません"); }
   const src = c.createMediaStreamSource(st), n = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]}), mute = c.createGain(); mute.gain.value = 0;
   const R = recState = {st, src, n, mute, blocks: [], sr: c.sampleRate, base, t0: 0, form: !!form};
-  n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else R.blocks.push(e.data); };
+  n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
   src.connect(n); n.connect(mute).connect(c.destination); drawCmp(); drawFsw();
   const t0 = await playMany(base).catch(() => 0);
   R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop(), RECMAX * 1000);
@@ -361,7 +385,7 @@ async function alignTake(R) {
   if (ref && how === "聞こえた音") { const r = await cancelLong(x, ref, sr); if (r) { x = r.x; red = r.red; } }
   const q = quiet(x, sr, red ? y.subarray(Math.min(L, n - 1)) : null); x = q.x;
   window.__lastTake = {L, gate: Math.round(q.db * 10) / 10, z: Math.round(z * 10) / 10, how, red: Math.round(red * 10) / 10, sr, raw: window.__T ? y.subarray(Math.min(L, n - 1)) : null};   // 試験で、どう合わせたかを確かめる
-  return {pcm: x, sr, d: Math.max(.5, Math.round(x.length / sr * 10) / 10), k: 0, base: R.base, how, red, gate: q.db};
+  return {pcm: x, sr, d: Math.max(.5, Math.round(x.length / sr * 10) / 10), k: 0, a: 0, b: 0, rv: false, base: R.base, how, red, gate: q.db};
 }
 // 音の計算（端末の中だけ）
 const FT = {};
@@ -425,11 +449,23 @@ function quiet(x, sr, raw) {   // 声や音の入っていないところだけ�
   return {x: y, db: ein > 0 ? 10 * Math.log10(ein / Math.max(eout, 1e-20)) : 0};
 }
 const shift = (x, k) => k > 0 ? (() => { const o = new Float32Array(x.length + k); o.set(x, k); return o; })() : k < 0 ? x.subarray(-k) : x;
+async function takePcm(t) {   // ずらし・頭と終わりを切る・響き（端末の中だけ）
+  let x = shift(t.pcm, Math.round(t.k * t.sr / 1000)); const a = Math.max(0, Math.round(t.a * t.sr)), b = Math.min(x.length, t.b ? Math.round(t.b * t.sr) : x.length); x = x.slice(a, Math.max(a + 1, b));
+  const F = Math.min(Math.round(.01 * t.sr), x.length >> 1); for (let i = 0; i < F; i++) { if (a > 0) x[i] *= i / F; if (b < t.pcm.length + 1e9) x[x.length - 1 - i] *= i / F; }   // 切り口は 0.01秒でなめらかに
+  return t.rv ? reverb(x, t.sr) : x;
+}
+async function reverb(x, sr) {   // 響き：小さな部屋の響きを少しだけ足す（声がなじむ）
+  const T = 1.4, oc = new OfflineAudioContext(1, x.length + Math.round(T * sr), sr), b = oc.createBuffer(1, x.length, sr); b.copyToChannel(x, 0);
+  const ir = oc.createBuffer(2, Math.round(T * sr), sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let s = 7 + c; for (let i = Math.round(.018 * sr); i < d.length; i++) { s = (s * 1103515245 + 12345) % 2147483648; d[i] = (s / 1073741824 - 1) * Math.exp(-i / (.32 * sr)); } }
+  const src = oc.createBufferSource(), cv = oc.createConvolver(), lp = oc.createBiquadFilter(), wet = oc.createGain(); src.buffer = b; cv.buffer = ir; lp.type = "lowpass"; lp.frequency.value = 5200; wet.gain.value = .16;
+  src.connect(oc.destination); src.connect(cv).connect(lp).connect(wet).connect(oc.destination); src.start();
+  const y = (await oc.startRendering()).getChannelData(0); let e = y.length; while (e > x.length && Math.abs(y[e - 1]) < 1e-4) e--; return y.slice(0, e);
+}
 async function packTake(t) {   // 置く形にする：頭の無音は詰めて、そのぶん「何秒目から鳴るか」を記録に書く。Opus（WebM）で小さく。使えない端末は WAV
-  let x = shift(t.pcm, Math.round(t.k * t.sr / 1000)), o = 0;
+  let x = await takePcm(t), o = Math.round(t.a * 1000);
   let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i])); const th = Math.max(.003, pk * .0316);   // いちばん大きい音より 30dB 小さいところまでを「無音」とみる
   const F = Math.round(.01 * t.sr); let f = 0; while ((f + 1) * F < x.length) { let e = 0; for (let i = f * F; i < f * F + F; i++) e = Math.max(e, Math.abs(x[i])); if (e > th) break; f++; }
-  const cut = Math.max(0, f * F - Math.round(.05 * t.sr)); if (cut > t.sr) { x = x.subarray(cut); o = Math.round(cut / t.sr * 1000); }   // 1秒より長い無音だけ詰める（ラジオのリレーのとき軽い）
+  const cut = Math.max(0, f * F - Math.round(.05 * t.sr)); if (cut > t.sr) { x = x.subarray(cut); o += Math.round(cut / t.sr * 1000); }   // 1秒より長い無音だけ詰める（ラジオのリレーのとき軽い）
   return {blob: await encode([x], t.sr), o, d: Math.max(.5, Math.round(x.length / t.sr * 10) / 10)};
 }
 async function encode(chs, sr) { if (window.AudioEncoder && window.AudioData) { try { return await opusWebm(chs, sr); } catch (e) {} } return wavOf(chs, sr); }
@@ -493,7 +529,7 @@ async function bounce(ls) {
   window.__lastBounce = {L0: Math.round(L0 * 10) / 10, gain: Math.round(gain * 10) / 10, L1: Math.round(lufs(chs, sr) * 10) / 10, lim: Math.round(lim * 10) / 10, ch: chs.length, peak: Math.max(...chs.map(x => { let m = 0; for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i])); return m; }))};
   return {blob: await encode(chs, sr), d: Math.max(.5, Math.round(chs[0].length / sr * 10) / 10)};
 }
-async function draftBuf() { const t = draft.snd; if (!t) return null; const c = ac(); if (t.pcm) { const b = c.createBuffer(1, t.pcm.length, t.sr); b.copyToChannel(t.pcm, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
+async function draftBuf(t = draft.snd) { if (!t) return null; const c = ac(); if (t.pcm) { const x = await takePcm(t), b = c.createBuffer(1, x.length, t.sr); b.copyToChannel(x, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
 async function audioFile(f) {   // 音のファイル：長さを確かめて、そのまま置く（20MBまで）
   if (f.size > 20 * 1024 * 1024) { toast("音のファイルは 20MB までです"); return null; }
   try { const b = await ac().decodeAudioData(await f.arrayBuffer()); if (b.duration > 3600) { toast("1時間までです"); return null; } return {blob: f, d: Math.round(b.duration * 10) / 10, k: 0}; } catch (e) { toast("この音のファイルは使えませんでした"); return null; }
@@ -503,9 +539,9 @@ const b64 = s => btoa(unescape(encodeURIComponent(s)));
 async function store(blob, sk) {
   const ab = await blob.arrayBuffer(), x = await sha256(ab), exp = String(now() + 900);
   const auth = async () => "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp に置く", tags: [["t", "upload"], ["x", x], ["expiration", exp]]}, sk)));
-  let got = null, used = null;
-  for (const s of STORES) { try { const r = await fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": await auth(), "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}}); if (!r.ok) continue; got = await r.json().catch(() => ({})); used = s; break; } catch (e) {} }
-  if (!used) throw new Error("置き場に置けませんでした");
+  let got = null, used = null; const why = [];
+  for (const s of STORES) { try { const r = await fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": await auth(), "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}}); if (!r.ok) { why.push(`${new URL(s).host} ${r.status}${r.headers.get("x-reason") ? " " + r.headers.get("x-reason").slice(0, 60) : ""}`); continue; } got = await r.json().catch(() => ({})); used = s; break; } catch (e) { why.push(`${new URL(s).host} つながらない`); } }
+  if (!used) throw new Error("置き場に置けませんでした（" + why.join("・") + "）");
   const u = got && URLOK(String(got.url || "")) ? got.url : `${used}/${x}`, m = [used];
   for (const s of STORES) if (s !== used) { try { const r = await fetch(s + "/mirror", {method: "PUT", body: JSON.stringify({url: u}), headers: {"Authorization": await auth(), "Content-Type": "application/json"}}); if (r.ok) m.push(s); } catch (e) {} }
   return {u, x, m};
@@ -550,16 +586,35 @@ function openThing(id, keepScroll) {
   drawCmp();
   if (y) sh.firstElementChild.scrollTop = y;
 }
+// 録った音の手直し（録音の画面と同じ部品）：波の形・⟦ ⟧ 頭と終わりを切る・▶ 聞く・↺ 録りなおす・✦ 響き・‹ › ずらす
+let raf = 0;
+function meterTick() { cancelAnimationFrame(raf); const tick = () => { const m = $("mtr"), tm = $("tim"); if (!m || !recState) return; const pk = recState.peak || 0; m.firstChild.style.width = Math.min(100, Math.sqrt(pk) * 100) + "%"; m.classList.toggle("hot", pk > .9); tm.textContent = secOf(Math.max(0, ac().currentTime - recState.t0)); raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); }
+const recHTML = R => R.busy ? `<span class="nt">始まりを合わせ、流した音を差し引いています…</span>` : `<div class="tim" id="tim">0:00</div><div class="meter" id="mtr"><i></i></div><span class="nt">● 録音中（流した音は、あとで差し引きます。Bluetooth のイヤホンはずれやすいので、有線かスピーカーで）</span>`;
+function edHTML(t, who, base) {
+  const dur = t.pcm ? t.pcm.length / t.sr : t.d, a = t.a || 0, b = t.b || dur, play = who === "form" ? "playform" : "playdraft", drop = who === "form" ? "dropform" : "dropsnd";
+  return `<div class="ed">${t.pcm ? `<canvas class="wave" id="wave" width="600" height="72" aria-hidden="true"></canvas>
+    <div class="rng"><span aria-hidden="true">⟦</span><input type="range" id="ta" data-who="${who}" min="0" max="${dur.toFixed(2)}" step="0.05" value="${a}" aria-label="頭を切る"><span>${secOf(a)}</span></div>
+    <div class="rng"><span aria-hidden="true">⟧</span><input type="range" id="tb" data-who="${who}" min="0" max="${dur.toFixed(2)}" step="0.05" value="${b}" aria-label="終わりを切る"><span>${secOf(b)}</span></div>` : `<span>♪ ${secOf(t.d)}</span>`}
+    <div class="eb"><button data-act="${play}" aria-label="${base ? "もとと合わせて聞く" : "聞く"}">▶</button><button data-act="stop" aria-label="止める">■</button><button data-act="${drop}" aria-label="録りなおす">↺</button>${t.pcm ? `<button data-act="rv" data-who="${who}" aria-pressed="${!!t.rv}" aria-label="響き" class="${t.rv ? "on" : ""}">✦</button>` : ""}${t.pcm && base ? `<button data-act="nudge" data-k="-10" aria-label="早める">‹</button><button data-act="nudge" data-k="10" aria-label="遅らせる">›</button>` : ""}</div>
+    ${t.pcm ? `<span class="nt">${t.how && t.how !== "なし" ? "始まりを合わせました" : "録りました"}${t.red >= 3 ? "・流した音を差し引きました" : ""}${t.gate >= 6 ? "・静かなところの雑音を消しました" : ""}${t.k ? `（${t.k > 0 ? "+" : ""}${t.k / 1000}秒）` : ""}</span>` : ""}</div>`;
+}
+function wave(t) {   // 波の形（切るところは暗く）
+  const c = $("wave"); if (!c || !t || !t.pcm) return; const x = c.getContext("2d"), W = c.width, H = c.height, n = t.pcm.length, dur = n / t.sr, a = (t.a || 0) / dur * W, b = (t.b || dur) / dur * W;
+  x.clearRect(0, 0, W, H); x.fillStyle = getComputedStyle(document.body).getPropertyValue("--moss") || "#2f5d7c";
+  for (let i = 0; i < W; i++) { let m = 0; const s = Math.floor(i / W * n), e = Math.floor((i + 1) / W * n); for (let k = s; k < e; k += 4) m = Math.max(m, Math.abs(t.pcm[k])); const h = Math.max(1, Math.sqrt(m) * H * .92); x.globalAlpha = i < a || i > b ? .2 : 1; x.fillRect(i, (H - h) / 2, 1, h); }
+  x.globalAlpha = 1;
+}
 function drawCmp() {   // 重ねる：ひとこと・録音・画像・リンク。送ると、このものに重なる
   const el = $("cmp"); if (!el) return; const R = recState;
-  const t = draft.snd, att = [t ? `<span>♪ 録音 ${secOf(t.d)}</span><button data-act="playdraft" aria-label="もとと合わせて聞く">▶</button>${t.pcm ? `<button data-act="nudge" data-k="-10" aria-label="早める">‹</button><button data-act="nudge" data-k="10" aria-label="遅らせる">›</button>` : ""}<button data-act="dropsnd" aria-label="録音をやめる">✕</button>${t.pcm ? `<span class="nt">始まりを合わせました${t.red >= 3 ? "・流した音を差し引きました" : ""}${t.gate >= 6 ? "・静かなところの雑音を消しました" : ""}${t.k ? `（${t.k > 0 ? "+" : ""}${t.k / 1000}秒）` : ""}</span>` : ""}` : "", draft.ref && items.get(draft.ref) ? `<span>◎ ${esc(nameOf(items.get(draft.ref)).slice(0, 24))}</span><button data-act="dropref" aria-label="やめる">✕</button>` : ""].join("");
+  const t = draft.snd, att = [t ? edHTML(t, "cmp", true) : "", draft.ref && items.get(draft.ref) ? `<span>◎ ${esc(nameOf(items.get(draft.ref)).slice(0, 24))}</span><button data-act="dropref" aria-label="やめる">✕</button>` : ""].join("");
   const pk = PICK != null ? `<div class="pk"><input class="in" id="rq" placeholder="重ねる、ほかの音をさがす" value="${esc(PICK)}" style="font-size:14px;padding:6px 10px"><div class="tracks">${refList(PICK).map(f => `<button class="tk src" data-act="ref" data-id="${f.id}" style="border:0;text-align:left;width:100%">${smallIc(f)}<div style="min-width:0"><div class="tx">${esc(f.word)}</div></div></button>`).join("") || `<p class="note">見つかりません</p>`}</div></div>` : "";
-  el.innerHTML = pk + `${att || R ? `<div class="att">${R ? `<span style="color:var(--fruit)">${R.busy ? "始まりを合わせています…" : "● 録音中（流した音は、あとで差し引きます。Bluetooth のイヤホンはずれやすいので、有線かスピーカーで）"}</span>` : att}</div>` : ""}
+  el.innerHTML = pk + `${att || R ? `<div class="att">${R ? recHTML(R) : att}</div>` : ""}
     <div class="cmp"><textarea id="cw" maxlength="${WMAX}" placeholder="ひとこと（なくてもよい）" rows="1">${esc(draft.word)}</textarea>
     <button class="ib go" data-act="layer" ${R ? "disabled" : ""}>重ねる</button></div>`;
   const tl = $("tools"); if (tl) tl.innerHTML = `<button class="ib${R ? " rec" : ""}" data-act="${R ? "recstop" : "rec"}" aria-label="${R ? "録音を止める" : "流しながら録音する"}">${R ? "■" : "●"}</button>
     <label class="ib" aria-label="音のファイルを重ねる">♪<input id="ca" type="file" accept="audio/*" hidden></label>
     <button class="ib" data-act="pickref" aria-label="ほかの音を重ねる">◎</button>`;
+  if (R && !R.busy) meterTick(); else if (t) wave(t);
 }
 const baseForRec = it => mixLs(it);   // 録るときに流すのは、いまのミキサーの音
 let PICK = null;   // ほかのものをさがしているときの言葉
@@ -595,9 +650,10 @@ function openForm(base) {   // 録る（base なし）・書き出す（base の
 }
 function drawFsw() {   // 新しい音：その場で録るか、ファイルを選ぶ
   const el = $("fsw"); if (!el || !form) return; const R = recState, t = form.snd;
-  el.innerHTML = R ? `<button class="btn on" data-act="recstop">■ 止める</button><span>${R.busy ? "整えています…" : "● 録音中"}</span>`
-    : t ? `<span>♪ ${secOf(t.d)}</span><button data-act="playform" aria-label="聞く">▶</button><button data-act="dropform" aria-label="やめる">✕</button>${t.pcm && t.gate >= 6 ? `<span class="nt">静かなところの雑音を消しました</span>` : ""}`
+  el.innerHTML = R ? `${R.busy ? "" : `<button class="btn on" data-act="recstop">■ 止める</button>`}${recHTML(R)}`
+    : t ? edHTML(t, "form", false)
     : `<button class="btn pri" data-act="recform">● 録る</button><label class="btn">♪ 音のファイル<input id="fa" type="file" accept="audio/*" hidden></label>`;
+  if (R && !R.busy) meterTick(); else if (t) wave(t);
 }
 async function save() {
   const word = $("fw").value.replace(STRIP, "").trim();
@@ -676,10 +732,11 @@ async function tone(notes, sec, wave, lead = 0) {   // 試しの音を、この�
   const b = await c.startRendering(); return wavOf([b.getChannelData(0)], sr);
 }
 async function seedDemo() {
-  if (LS.get("seeded", 0)) return toast("試しの音は、もう入れてあります");
-  LS.set("seeded", 1); toast("試しの音を入れています…");
+  if (LS.get("seed2", 0)) return toast("試しの音は、もう入れてあります");
+  toast("試しの音を入れています…");
   const K = Array.from({length: 6}, () => Sig.newKey()), t0 = now() - 86400 * 3, h = 3600;
-  const put1 = async (k, at, o, tags = []) => (await put(K[k], KM, JSON.stringify({v: 1, word: "", img: "", ...o}), tags, at)).id;
+  let NOW = 0; const TOT = 6, done = LS.get("seedp", []);   // 入れ終えたものは覚えておき、もう一度押したときは続きから
+  const put1 = async (k, at, o, tags = []) => { const i = NOW++; if (done[i]) { toast(`試しの音を入れています ${NOW} / ${TOT}`); return done[i]; } const id = (await put(K[k], KM, JSON.stringify({v: 1, word: "", img: "", ...o}), tags, at)).id; done[i] = id; LS.set("seedp", done); toast(`試しの音を入れています ${NOW} / ${TOT}`); dirty = true; draw(); return id; };
   const snd = async (k, b, d) => { const r = await store(b, K[k]); return {u: r.u, x: r.x, m: r.m, d, t: "audio/wav"}; };
   const pray = async (id, n) => { for (let i = 0; i < n; i++) await put(Sig.newKey(), KO, "", [["e", id]], now() - 600 * (i + 1)); };
   try {
@@ -692,7 +749,8 @@ async function seedDemo() {
     const s1 = await snd(5, await tone([392, 440, 392, 349], 4, "sine"), 4); s1.o = 4000;
     await put1(5, t0 + 86400 + h, {word: "2番目、話しました", on: r0, snd: s1}, [["e", r0]]);
     await pray(mel, 3); await pray(ex, 2); await pray(r0, 1);
-  } catch (e) { toast("音を置けませんでした"); return; }
+  } catch (e) { toast("⚠ 途中で止まりました：" + ((e && e.message) || "置き場に置けませんでした") + "。もう一度押すと続きから入れます"); return; }
+  LS.set("seed2", 1);
   dirty = true; draw(); toast("試しの音を入れました");
 }
 
@@ -723,16 +781,18 @@ document.addEventListener("click", async e => {
   else if (a === "stop") stop();
   else if (a === "rec") { draft.word = $("cw").value; await recStart(baseForRec(items.get(id))); }
   else if (a === "recstop") await recStop();
-  else if (a === "playdraft") { const bb = await draftBuf(); if (bb) await playMany([...(draft.snd.base || baseForRec(items.get(id))), {b: bb, g: 1, o: draft.snd.k}]).catch(() => toast("音を取れませんでした")); }
+  else if (a === "playdraft") { const bb = await draftBuf(); if (bb) await playMany([...(draft.snd.base || baseForRec(items.get(id))), {b: bb, g: 1, o: draft.snd.pcm ? (draft.snd.a || 0) * 1000 : 0}]).catch(() => toast("音を取れませんでした")); }
+  else if (a === "rv") { const t = b.dataset.who === "form" ? form && form.snd : draft.snd; if (t) { t.rv = !t.rv; if (b.dataset.who === "form") drawFsw(); else { draft.word = $("cw").value; drawCmp(); } } }
   else if (a === "nudge") { if (draft.snd) { draft.word = $("cw").value; draft.snd.k += +b.dataset.k; drawCmp(); } }
   else if (a === "dropsnd") { draft.word = $("cw").value; draft.snd = null; drawCmp(); }
   else if (a === "recform") await recStart([]);
-  else if (a === "playform") { if (form && form.snd) { const t = form.snd, c = ac(); let bb; if (t.pcm) { bb = c.createBuffer(1, t.pcm.length, t.sr); bb.copyToChannel(t.pcm, 0); } else bb = await c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); if (bb) playMany([{b: bb, g: 1, o: 0}]); } }
+  else if (a === "playform") { if (form && form.snd) { const bb = await draftBuf(form.snd); if (bb) playMany([{b: bb, g: 1, o: 0}]); } }
   else if (a === "dropform") { if (form) { form.snd = null; drawFsw(); } }
   else if (a === "layer") { b.disabled = true; try { await sendLayer(); } finally { b.disabled = false; } }
   else if (a === "seed") seedDemo();
 });
 document.addEventListener("input", e => {
+  if ((e.target.id === "ta" || e.target.id === "tb") && e.target.dataset.who) { const t = e.target.dataset.who === "form" ? form && form.snd : draft.snd; if (t && t.pcm) { const v = +e.target.value, dur = t.pcm.length / t.sr; if (e.target.id === "ta") t.a = Math.min(v, (t.b || dur) - .2); else t.b = Math.max(v, (t.a || 0) + .2); e.target.nextElementSibling.textContent = secOf(e.target.id === "ta" ? t.a : t.b); wave(t); } return; }
   if (e.target.id === "q") { Q = qn(e.target.value); dirty = true; later(); }
   if (e.target.dataset && e.target.dataset.mx) { const it = items.get($("sheet").dataset.cur), l = items.get(e.target.dataset.id); if (it && l) { const k = e.target.dataset.mx, v = +e.target.value; setMx(it, l, k, k === "o" ? v : v / 100); const m = mxOf(it, l); liveSet(l.id, m); const bt = document.querySelector(`[data-act="fx"][data-id="${l.id}"]`); if (bt) bt.textContent = mxTxt(m) || "調整"; } }
   if (e.target.id === "rq") { PICK = e.target.value; const v = PICK; drawCmp(); const r = $("rq"); r.focus(); r.setSelectionRange(v.length, v.length); }
