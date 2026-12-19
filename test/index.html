@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src https:; connect-src wss: https:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>recapp（テスト版）</title>
-<meta name="description" content="声で話すチャット。返信も、いっしょに歌うのも、まとめるのも、ふつうのチャットと同じ操作で。">
+<meta name="description" content="声で話すチャット。声で返信も、いっしょに歌うのも、声をつなげるのも、ふつうのチャットと同じ操作で。">
 <style>
 :root{--bg:#f3f1ec;--card:#fcfbf8;--ink:#2a2925;--sub:#7a766c;--line:#e0dbd0;--moss:#2f5d7c;--earth:#2f5d7c;--rec:#d23c2e;--sel:#e3edf4;--maru:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Zen Maru Gothic",system-ui,sans-serif;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#181916;--card:#22231f;--ink:#ece8de;--sub:#a29e93;--line:#37382f;--moss:#7fb3d5;--earth:#7fb3d5;--rec:#ef5b4c;--sel:#24313a;color-scheme:dark}}
@@ -109,6 +109,11 @@ h1{font-size:20px;margin:0;letter-spacing:.06em}
 .cmp .row2{display:flex;gap:6px;align-items:flex-end}
 .cmp textarea{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:18px;background:var(--card);font-size:16px;padding:9px 12px;outline:none;resize:none;max-height:120px}
 .cmp .ib{width:40px;height:40px;font-size:17px}
+.micbig{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;height:52px;border:0;border-radius:26px;background:var(--rec);color:#fff;font-size:16px;font-weight:700}
+.micbig svg{width:26px;height:26px;fill:#fff}
+/* 長押しの説明 */
+.tip{position:fixed;z-index:40;max-width:min(78vw,300px);background:rgba(30,30,28,.95);color:#fff;font-size:13px;line-height:1.6;border-radius:12px;padding:8px 12px;pointer-events:none}
+button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .att2{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--sub)}
 .att2 img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 .do{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -173,6 +178,7 @@ const P = {
   re: '<svg viewBox="0 0 24 24"><path d="M10 5 3 11.5 10 18v-4c5 0 8.5 1.5 11 5.5-1-5.5-4-10.5-11-11.5z"/></svg>',
   mk: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm13 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
   tape: '<svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zm2 2v10h16V7zm3.5 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm9 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 12.8h8v1.4H8z"/></svg>',
+  chain: '<svg viewBox="0 0 24 24"><path d="M3 9h7v6H3zm11 0h7v6h-7zm-3.5 2h3v2h-3z"/></svg>',
   rv: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM6 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
 };
 const TYPES = ["snd", "txt", "mk"], RELS = ["re", "dub", "mk"];   // トークの中身（声・文・まとめ）と、つながり方（返信・いっしょに・まとめる）
@@ -264,7 +270,7 @@ function grow(it) {   // 育ち＝自分の ♡＋つながった分（返され
 const stageOf = t => { let s = STAGES[0]; for (const x of STAGES) if (t >= x[0]) s = x; return s[1]; };
 const hue = id => parseInt(id.slice(0, 6), 16) % 360;
 const visOf = it => { for (let x = it, n = 0; x && n < 2000; x = x.rel === "dub" ? parentOf(x) : null, n++) if (x.t !== "snd" || x.img) return x; return it; };   // 見せるもの（重ねた音だけなら、前の絵）
-const relIc = it => it.rel === "re" ? "↩" : it.rel === "dub" ? "≡" : it.rel === "mk" ? "⧉" : "";
+const relIc = it => it.rel === "re" ? "↩" : it.rel === "dub" ? "≡" : it.rel === "mk" ? "⇢" : "";
 const th = (it, s) => { const v = it.img ? it : null; return `<span class="th${s ? " s" : ""}" style="${v ? `background-image:url('${v.img}')` : `background-color:hsl(${hue(it.id)} 25% 58%)`}">${v ? "" : P[it.t].replace("<svg", '<svg style="width:55%;height:55%;fill:#fff"')}</span>`; };
 const timeOf = t => { const d = new Date(t * 1000), p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${p(d.getMinutes())}`; };
 const secOf = d => `${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, "0")}`;
@@ -276,17 +282,17 @@ const qn = t => String(t || "").normalize("NFKC").toLowerCase().replace(/\s+/g, 
 function rowHTML(it) {
   const r = repliesOf(it.id).length, d = dubsOf(it.id).length, m = madeOf(it.id).length, c = chainOf(it).length, h = ownPray(it), g = grow(it);
   return `<button class="row${S.hide[it.id] ? " hid" : ""}" data-open="${it.id}">${th(it)}
-    <span style="min-width:0"><div class="t">${relIc(it) ? `<span style="color:var(--sub)">${relIc(it)}</span> ` : ""}${it.word ? esc(it.word) : "&nbsp;"}</div><div class="m"><span>${timeOf(it.at)}</span>${it.snd ? `<span>♪ ${secOf(it.snd.d)}</span>` : it.vid ? `<span>▶ ${secOf(it.vid.d)}</span>` : ""}${c > 1 ? `<span aria-label="いっしょの声">≡ ${c}</span>` : ""}${r ? `<span aria-label="返信">↩ ${r}</span>` : ""}${d ? `<span aria-label="いっしょに録られた">≡↑ ${d}</span>` : ""}${m ? `<span aria-label="まとめに使われた">⧉ ${m}</span>` : ""}${h ? `<span aria-label="♡">♡ ${h}</span>` : ""}</div></span>
+    <span style="min-width:0"><div class="t">${relIc(it) ? `<span style="color:var(--sub)">${relIc(it)}</span> ` : ""}${it.word ? esc(it.word) : "&nbsp;"}</div><div class="m"><span>${timeOf(it.at)}</span>${it.snd ? `<span>♪ ${secOf(it.snd.d)}</span>` : it.vid ? `<span>▶ ${secOf(it.vid.d)}</span>` : ""}${c > 1 ? `<span aria-label="いっしょの声">≡ ${c}</span>` : ""}${r ? `<span aria-label="返信">↩ ${r}</span>` : ""}${d ? `<span aria-label="いっしょに録られた">≡↑ ${d}</span>` : ""}${m ? `<span aria-label="つなげるのに使われた">⇢ ${m}</span>` : ""}${h ? `<span aria-label="♡">♡ ${h}</span>` : ""}</div></span>
     <span class="st" aria-label="育ち">${stageOf(g.total)}</span></button>`;
 }
-const HOW = `<div class="how"><div>${P.re}<span>返信</span></div><div>${P.mic}<span>いっしょに</span></div><div>${P.mk}<span>まとめる</span></div></div>`;
+const HOW = `<div class="how"><div>${P.re}<span>返信</span></div><div>${P.mic}<span>いっしょに</span></div><div>${P.chain}<span>つなげる</span></div></div>`;
 function draw() {
   if (!dirty) return; dirty = false; index();
   let list = [...items.values()].filter(it => it.rel !== "re").sort((a, b) => b.at - a.at);   // 一覧には、はじめたトーク・いっしょにしたトーク・まとめたトーク（返信は、そのトークの中で見る）
   if (Q) list = [...items.values()].filter(it => qn(it.word).includes(Q) || qn(it.link).includes(Q)).sort((a, b) => b.at - a.at);
   const n = list.length;
   $("list").innerHTML = n ? list.slice(0, LIMIT).map(rowHTML).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : "")
-    : Q ? `<p class="empty">∅</p>` : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいトーク">${P.mic.replace("<svg", '<svg style="width:44px;height:44px;fill:#fff"')}</button><span>声でトークをはじめる</span>${HOW}<span>だれでも返信したり、いっしょに歌ったり話したり、<br>集まった声をまとめたりできます。</span></div>`;
+    : Q ? `<p class="empty">∅</p>` : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいトーク">${P.mic.replace("<svg", '<svg style="width:44px;height:44px;fill:#fff"')}</button><span>声でトークをはじめる</span>${HOW}<span>だれでも声で返信したり、いっしょに歌ったり話したり、<br>集まった声を順番につなげたりできます。</span></div>`;
   $("list").style.border = n ? "" : "0"; $("list").style.background = n ? "" : "none";
   document.querySelector("body>.fab").hidden = !n && !Q;
 }
@@ -572,7 +578,7 @@ function stageHTML(it) {
 function bubHTML(k) {   // つながったトークを、チャットの吹き出しのように
   const body = k.t === "txt" ? `<div class="tx">${esc(k.word)}</div>` : k.t === "pic" ? `${k.img ? `<img src="${k.img}" alt="">` : ""}${k.word ? `<div class="tx">${esc(k.word)}</div>` : ""}`
     : k.t === "lnk" ? `<div class="tx">🔗 ${esc(hostOf(k.link))}</div>${k.word ? `<div class="tx">${esc(k.word)}</div>` : ""}`
-    : k.t === "mk" ? `<div class="tx">⧉ ${srcsOf(k).length}${k.word ? " " + esc(k.word) : ""}</div>`
+    : k.t === "mk" ? `<div class="tx">⇢ ${srcsOf(k).length}${k.word ? " " + esc(k.word) : ""}</div>`
     : `<div class="tx">${k.t === "vid" ? "▶ " + secOf(k.vid.d) : "♪ " + secOf(k.snd.d)}${k.word ? " " + esc(k.word) : ""}</div>${k.t === "vid" && k.img ? `<img src="${k.img}" alt="">` : ""}`;
   const au = k.snd || k.vid;
   return `<div class="bub${k.pk === ME ? " mine" : ""}" data-open="${k.id}" role="button" tabindex="0">${th(k, 1)}<span style="min-width:0"><div class="rl"><span>${relIc(k)}</span><span>${timeOf(k.at)}</span>${repliesOf(k.id).length ? `<span>↩ ${repliesOf(k.id).length}</span>` : ""}</div>${body}</span>${au ? ib("one", "play", "このトークを聞く", `data-id="${k.id}"`) : ""}</div>`;
@@ -591,18 +597,20 @@ function openView(id) {
     <div class="who">${th(it, 1)}<span>${relIc(it)} ${mine ? "● " : ""}${timeOf(it.at)}</span>${it.snd ? `<span>♪ ${secOf(it.snd.d)}</span>` : ""}<span class="sp"></span>${ib("heart", "heart", "♡", `${hearted || mine ? "disabled" : ""} aria-pressed="${hearted}"`, hearted ? "on" : "")}<span>${g.own || ""}</span><span class="st" aria-label="育ち">${stageOf(g.total)}</span></div>
     ${au.length || seq.length ? `<div class="tp">${au.length ? ib("play", "play", "流す", "", "big go") : ""}${ib("stop", "stop", "止める", "", "big")}${seq.length ? ib("seq", "▶▶", "返信の声も続けて聞く", "", "big") : ""}</div>` : ""}
     ${ch.length > 1 ? `<div class="stk" aria-label="いっしょの声">${ch.length > shown.length ? `<span class="arw">… ${ch.length - shown.length}</span>` : ""}${shown.map(chip).join('<span class="arw">›</span>')}</div>` : ""}
-    ${it.rel === "mk" ? `<div class="stk" aria-label="まとめた声"><span class="arw">⧉</span>${srcsOf(it).map(x => `<button class="ch" data-open="${x.id}" aria-label="ひらく">${th(x, 1)}<span class="k">${x.snd ? "♪" : ""}</span></button>`).join("")}</div>` : ""}
-    <div class="do"><button data-act="dub" class="rec" aria-label="この声を流しながら、いっしょに録る">${P.mic}<span>いっしょに</span></button><button data-act="make" aria-label="集まった声を選んでまとめる">${P.mk}<span>まとめる</span></button></div>
+    ${it.rel === "mk" ? `<div class="stk" aria-label="つなげた声"><span class="arw">⇢</span>${srcsOf(it).map(x => `<button class="ch" data-open="${x.id}" aria-label="ひらく">${th(x, 1)}<span class="k">${x.snd ? "♪" : ""}</span></button>`).join("")}</div>` : ""}
+    <div class="do"><button data-act="dub" class="rec" aria-label="この声を流しながら、いっしょに録る">${P.mic}<span>いっしょに</span></button><button data-act="make" aria-label="選んだ声を順番につないで、1本にする">${P.chain}<span>つなげる</span></button></div>
     ${kids.length ? `<div class="thread" aria-label="返信">${kids.slice(-100).map(bubHTML).join("")}</div>` : ""}
     <div class="cmp" id="cmp"></div>
   </div>`;
   drawCmp();
   const im = sh.querySelector("img[data-pic]"); if (im) { const x = items.get(im.dataset.pic); blobUrl(x.pic, "image/jpeg").then(u => { if (im.isConnected) im.src = u; }).catch(() => {}); }
 }
-function drawCmp() {   // 返す：チャットと同じ。文・声・写真・動画・リンク（https で始まる文はリンクになる）
+let KBD = false;   // 文で返信する欄を開いているか（ふだんは声が主役）
+function drawCmp() {   // 返信：ふだんは大きなマイク。⌨ を押したときだけ文の欄
   const el = $("cmp"); if (!el) return; const w = $("cw") ? $("cw").value : "";
+  if (!KBD) { el.innerHTML = `<div class="row2">${ib("kbd", "⌨", "文で返信")}<button type="button" class="micbig" data-act="voice" aria-label="声で返信">${P.mic}<span>声で返信</span></button></div>`; return; }
   el.innerHTML = `${CMP.pic || CMP.vid ? `<div class="att2">${CMP.pic ? `<img src="${CMP.pic.url}" alt="">` : `<img src="${CMP.vid.img || ""}" alt="">▶ ${secOf(CMP.vid.d)}`}<button class="ib" style="width:30px;height:30px;font-size:13px" data-act="dropatt" aria-label="やめる">✕</button></div>` : ""}
-    <div class="row2">${ib("voice", "mic", "声で返信")}
+    <div class="row2">${ib("kbdoff", "mic", "声にもどす")}
     <textarea id="cw" rows="1" maxlength="${WMAX}" placeholder="メッセージ" aria-label="文で返信">${esc(w)}</textarea>${ib("reply", "send", "送る", "", "go")}</div>`;
 }
 async function playView(it) {
@@ -738,23 +746,26 @@ function openMake(id) {
 }
 function drawMake() {
   const base = items.get(MK.base), cand = [base, ...kidsOf(base.id), ...MK.extra.map(x => items.get(x)).filter(Boolean)].filter((x, i, a) => a.indexOf(x) === i);
-  const row = x => { const on = MK.sel.has(x.id), au = audioOf(x).length; return `<div class="mk">${ib("pick", on ? "✓" : "", "入れる", `data-id="${x.id}" aria-pressed="${on}"`, on ? "on" : "")}${th(x, 1)}<span style="min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${relIc(x)} ${esc(x.word || hostOf(x.link) || "")}${au ? " ♪" : ""}</span>${on && au ? `<span></span><span></span><input type="range" min="0" max="150" step="5" value="${Math.round(MK.sel.get(x.id) * 100)}" data-vol="${x.id}" aria-label="音量">` : ""}</div>`; };
+  const order = [...MK.sel.keys()];
+  const row = x => { const on = MK.sel.has(x.id), au = audioOf(x).length; return `<div class="mk">${ib("pick", on ? String(order.indexOf(x.id) + 1) : "", "入れる・外す（押した順につながる）", `data-id="${x.id}" aria-pressed="${on}"`, on ? "on" : "")}${th(x, 1)}<span style="min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${relIc(x)} ${esc(x.word || hostOf(x.link) || "")}${au ? " ♪" : ""}</span>${on && au ? `<span></span><span></span><input type="range" min="0" max="150" step="5" value="${Math.round(MK.sel.get(x.id) * 100)}" data-vol="${x.id}" aria-label="音量">` : ""}</div>`; };
   const found = MK.q != null ? [...items.values()].filter(x => !cand.includes(x) && (!MK.q || qn(x.word).includes(qn(MK.q)))).sort((a, b) => b.at - a.at).slice(0, 8) : [];
   const w = $("dw") ? $("dw").value : "";
-  $("sheet").innerHTML = `<div class="sh" role="dialog" aria-label="まとめる">
-    <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span><span class="ib" style="pointer-events:none">${P.mk}</span></div>
+  $("sheet").innerHTML = `<div class="sh" role="dialog" aria-label="つなげる">
+    <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span><span class="ib" style="pointer-events:none">${P.chain}</span></div>
     <div>${cand.map(row).join("")}</div>
     ${MK.q == null ? `<div class="tp">${ib("mkfind", "＋", "ほかのトークの声も入れる")}</div>` : `<input class="in" id="mq" placeholder="⌕" value="${esc(MK.q)}" aria-label="ほかのトークをさがす"><div class="thread">${found.map(x => `<button class="bub" data-act="mkadd" data-id="${x.id}">${th(x, 1)}<span class="tx">${relIc(x)} ${esc(x.word || hostOf(x.link) || "")}</span><span>＋</span></button>`).join("")}</div>`}
-    <textarea class="in" id="dw" rows="2" maxlength="${WMAX}" placeholder="✎" aria-label="まとめたトークの名前">${esc(w)}</textarea>
+    <textarea class="in" id="dw" rows="2" maxlength="${WMAX}" placeholder="✎" aria-label="つなげたトークの名前">${esc(w)}</textarea>
     <div class="foot"><span class="note">✓ ${MK.sel.size}</span>${ib("mkpost", "send", "送る", "", "big go")}</div>
   </div>`;
 }
-async function makeTape() {
-  const w = String(($("dw") || {}).value || "").replace(STRIP, "").trim(), ids = [...MK.sel.keys()].slice(0, 40); if (!ids.length) return toast("●");
-  const ts = ids.map(x => items.get(x)), ls = []; for (const t of ts) for (const a of playLs(t)) ls.push({snd: a.snd, g: a.g * MK.sel.get(t.id), o: a.o, p: 0});
+async function makeTape() {   // つなげる：選んだ順に、声を1本につなぐ（間は 0.3秒）。大きさは自動でそろえる
+  const w = String(($("dw") || {}).value || "").replace(STRIP, "").trim(), ids = [...MK.sel.keys()].slice(0, 40); if (!ids.length) return toast("1");
+  const ts = ids.map(x => items.get(x)), ls = [], at = []; let cur = 0;
+  for (const t of ts) { const a = playLs(t); if (!a.length) continue; at.push(Math.round(cur * 1000)); for (const l of a) ls.push({snd: l.snd, g: l.g * MK.sel.get(t.id), o: l.o + cur * 1000, p: 0}); cur += Math.max(...a.map(l => l.o / 1000 + (l.snd.d || 0))) + .3; }
+  window.__lastMake = at;   // 試験で、何秒目から鳴らしたかを確かめる
   const o = {v: 5, rel: "mk", t: "mk", word: w, from: ids, mix: ts.filter(t => audioOf(t).length).map(t => [t.id, MK.sel.get(t.id)]), img: (ts.find(t => t.img) || {}).img || ""};
   toast("…");
-  if (ls.length) { try { const b = await bounce(ls), r = await store(b.blob, SK); o.t = "snd"; o.snd = {u: r.u, x: r.x, m: r.m, d: b.d, t: b.blob.type}; } catch (e) { return toast("⚠ もう一度どうぞ"); } }   // 音があれば1本にまとめ、大きさをそろえる
+  if (ls.length) { try { const b = await bounce(ls), r = await store(b.blob, SK); o.t = "snd"; o.snd = {u: r.u, x: r.x, m: r.m, d: b.d, t: b.blob.type}; } catch (e) { return toast("⚠ もう一度どうぞ"); } }
   const ev = await put(SK, KM, JSON.stringify(o), ids.map(x => ["e", x])); MK = null; dirty = true; draw(); openView(ev.id); toast("✓");
 }
 
@@ -789,7 +800,7 @@ let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 const CAUTION = `<ul class="cau">
   <li><b>18歳未満の人は使わないでください。</b></li>
   <li><b>自分の声・自分で作った音か、使ってよいと許されているものだけ</b>を送ってください。ほかの人の曲を流しながら録ると、権利の問題になります。</li>
-  <li>送った声やメッセージは、<b>だれでも聞いて、返信して、いっしょに録って、まとめられます</b>。使われた記録は消えずに残ります。</li>
+  <li>送った声やメッセージは、<b>だれでも聞いて、返信して、いっしょに録って、つなげられます</b>。使われた記録は消えずに残ります。</li>
   <li><b>一度送った記録は、だれにも消せません</b>（自分にも、このアプリにも）。名前・住所など、個人のことは話さないでください。</li>
   <li>録音は、送るを押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置き、だれでも聞けます。</li>
   <li>聞きたくないものは <b>かくす</b> で、自分の画面ではぼかせます。</li>
@@ -805,10 +816,11 @@ function openInfo(first) {
     ${LEG("mic", "<b>新しいトーク</b>：声で話しかける（歌・演奏・ラジオ、なんでも）")}
     ${LEG("re", "<b>返信</b>：ふつうのチャットと同じ。声でも文でも。返信の声は ▶▶ で続けて聞けるので、ラジオのリレーにもなります")}
     ${LEG("mic", "<b>いっしょに</b>：その声を流しながら、いっしょに歌う・弾く・話す。イヤホンがなくても大丈夫。ずれ・流れた声・静かなところの雑音は、自動で整えます")}
-    ${LEG("mk", "<b>まとめる</b>：集まった声を選んで、ひとつのトークにして送る。声の大きさは自動でそろえます")}
+    ${LEG("chain", "<b>つなげる</b>：集まった声を、押した順に 1・2・3… と選ぶと、順番につないで1本のトークにして送ります（ラジオの1回分・アルバムなど）。声の大きさは自動でそろえます")}
+    <p>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
     ${LEG("play", "聞く")}${LEG("share", "共有（リンク）")}${LEG("save", "いま聞いている声を、この端末に保存")}
     ${LEG("retake", "録りなおす")}${LEG("rv", "響き（声がなじむ）")}${LEG("⟦", "⟦ ⟧ 頭と終わりを切る")}
-    ${LEG("heart", "♡（1人1回）。育ち 🌰🌱🌿🌳 は、♡ と、返信・いっしょに・まとめるで還ってくる分")}
+    ${LEG("heart", "♡（1人1回）。育ち 🌰🌱🌿🌳 は、♡ と、返信・いっしょに・つなげるで還ってくる分")}
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -843,7 +855,7 @@ async function seedDemo() {
     await put1(5, t0 + 86400 + h, {t: "snd", rel: "re", word: "2人目", on: r0, snd: await up(5, await tone([392, 440, 392, 349], 4, "sine"), {d: 4})});
     await put1(6, t0 + 86400 + h * 2, {t: "snd", rel: "re", word: "3人目", on: r0, snd: await up(6, await tone([523, 494, 440, 392], 4, "sine"), {d: 4})});
     await put1(7, t0 + 86400 + h * 3, {t: "txt", rel: "re", word: "毎晩聞いてます", on: r0});
-    const mk = await put1(3, t0 + 86400 * 2, {t: "snd", rel: "mk", word: "夏の曲に、ラジオの声をのせた", from: [a2, r0], mix: [[a2, 1], [r0, .8]], img: sun, snd: await up(3, await tone([392, 440, 494, 523, 494, 440, 392, 0], 6, "sine"), {d: 6})});
+    const mk = await put1(3, t0 + 86400 * 2, {t: "snd", rel: "mk", word: "夏の曲のあとに、ラジオの声", from: [a2, r0], mix: [[a2, 1], [r0, .8]], img: sun, snd: await up(3, await tone([392, 440, 494, 523, 494, 440, 392, 0], 6, "sine"), {d: 6})});
     await put1(5, t0 + 86400 * 2 + h, {t: "txt", rel: "re", word: "これ好き", on: mk});
     await hearts(a, 3); await hearts(r0, 2); await hearts(mk, 2);
   } catch (e) { toast("⚠ 途中で止まりました：" + ((e && e.message) || "置き場に置けませんでした") + "。もう一度押すと続きから入れます"); return; }
@@ -862,6 +874,8 @@ document.addEventListener("click", async e => {
   else if (a === "find") { const q = $("q"); q.hidden = !q.hidden; if (!q.hidden) q.focus(); else { q.value = ""; Q = ""; dirty = true; draw(); } }
   else if (a === "new") openAdd("", "");
   else if (a === "voice") openAdd(id, "re");
+  else if (a === "kbd") { KBD = true; drawCmp(); $("cw").focus(); }
+  else if (a === "kbdoff") { KBD = false; drawCmp(); }
   else if (a === "dub") openAdd(id, "dub");
   else if (a === "make") openMake(id);
   else if (a === "reply") { b.disabled = true; try { await sendReply(id); } finally { b.disabled = false; } }
@@ -921,6 +935,19 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
   if (!S.seen) openInfo(true);
   else { const h = location.hash.slice(1); if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
 })();
+// 長押しで、そのボタンの短い説明
+const HELP = {new: "新しいトーク：声で話しかける", voice: "声で返信：押すと、すぐ録れます", kbd: "文で返信", kbdoff: "声の返信にもどす", reply: "送る", dub: "いっしょに：この声を流しながら、いっしょに歌う・弾く・話す", make: "つなげる：選んだ声を順番につないで、1本のトークにする",
+  play: "聞く", stop: "止める", seq: "続けて聞く：このトークのあと、返信の声も順に", save: "保存：いま聞いている声を、この端末に", share: "共有：このトークのリンクを写す", hide: "かくす：自分の画面だけぼかす", heart: "♡：1人1回",
+  rec: "録る", recstop: "止める", pdraft: "録った声を聞く", retake: "録りなおす", rv: "響き：声がなじむ、小さな部屋の響き", nudge: "ずらす：0.01秒ずつ", post: "送る", mute: "この声を止める・鳴らす（自分の画面だけ）",
+  close: "もどる", up: "前のトークへ", find: "さがす", info: "しくみ", pick: "入れる・外す（押した順につながる）", mkfind: "ほかのトークの声も入れる", mkpost: "送る", one: "この声を聞く"};
+let LPT = 0, LPX = null, LPDONE = false;
+function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
+  const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px"; d.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; setTimeout(() => d.remove(), 2600); }
+addEventListener("pointerdown", e => { const b = e.target.closest("button,label.ib,[role=button]"); if (!b) return; const t = HELP[b.dataset.act] || b.getAttribute("aria-label"); if (!t) return; LPX = [e.clientX, e.clientY]; clearTimeout(LPT); LPT = setTimeout(() => { LPDONE = true; tip(b, t); }, 500); }, {passive: true});
+addEventListener("pointermove", e => { if (LPX && Math.hypot(e.clientX - LPX[0], e.clientY - LPX[1]) > 10) clearTimeout(LPT); }, {passive: true});
+addEventListener("pointerup", () => clearTimeout(LPT), {passive: true}); addEventListener("pointercancel", () => clearTimeout(LPT), {passive: true});
+addEventListener("click", e => { if (LPDONE) { LPDONE = false; e.stopPropagation(); e.preventDefault(); } }, {capture: true});   // 長押しのあとは、押したことにしない
+addEventListener("contextmenu", e => { if (e.target.closest("button,label.ib,[role=button]")) e.preventDefault(); });
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
 window.__recapp = {ac, draft: () => draft, items, prays, net, S, ME, audioOf, chainOf, kidsOf, repliesOf, dubsOf, madeOf, srcsOf, grow, mutes, playLs, draw: () => { dirty = true; draw(); }};
 </script>

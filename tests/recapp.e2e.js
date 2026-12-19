@@ -73,9 +73,9 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const newest = p => H(p, () => [...window.__recapp.items.values()].sort((a, b) => b.at - a.at || 0).map(i => i.id));
   const A = await dev("A", true);
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /消せません/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
-  check("しくみは、チャットのことば（新しいトーク・返信・いっしょに・まとめる）で書き、録音のことば（重ねる・書き出す・トラック）を使わない", await H(A, () => { const t = document.getElementById("sheet").textContent; return /返信/.test(t) && /いっしょに/.test(t) && /まとめる/.test(t) && !/重ねる|書き出|トラック|ミキサー|テープ/.test(t); }));
+  check("しくみは、チャットのことば（新しいトーク・返信・いっしょに・つなげる）で書き、録音のことば（重ねる・書き出す・トラック）を使わない", await H(A, () => { const t = document.getElementById("sheet").textContent; return /返信/.test(t) && /いっしょに/.test(t) && /つなげる/.test(t) && /長押し/.test(t) && !/重ねる|書き出|トラック|ミキサー|テープ/.test(t); }));
   await A.click('[data-act="first"]');
-  check("はじめての人には、真ん中に大きなマイクと、返信・いっしょに・まとめるの絵", await H(A, () => !!document.querySelector(".hello .fab") && document.querySelectorAll(".how div").length === 3 && /声でトークをはじめる/.test(document.querySelector(".hello").textContent)));
+  check("はじめての人には、真ん中に大きなマイクと、返信・いっしょに・つなげるの絵", await H(A, () => !!document.querySelector(".hello .fab") && document.querySelectorAll(".how div").length === 3 && /声でトークをはじめる/.test(document.querySelector(".hello").textContent)));
   check("画面のどこにも、録音のことば（重ねる・書き出す・トラック・ミキサー・テープ）がない", await H(A, () => !/重ねる|書き出|トラック|ミキサー|テープ/.test(document.body.innerText + [...document.querySelectorAll("[aria-label]")].map(e => e.getAttribute("aria-label")).join(""))));
   // 1) 新しいトーク：その場で録って送る
   await H(A, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
@@ -86,7 +86,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("止めると、波の形・⟦ ⟧ 切る・▶ ■ ↺ ✦ が出る（流していないので、ずらさない・静かなところの雑音を消す）", await H(A, () => !!document.getElementById("ta") && ["pdraft", "stop", "retake", "rv"].every(a => document.querySelector(`[data-act="${a}"]`)) && window.__lastTake.how === "なし" && window.__lastTake.gate >= 6));
   await A.fill("#dw", "ためしの声"); await A.click('[data-act="post"]'); await until(() => H(A, () => [...window.__recapp.items.values()].some(i => i.word === "ためしの声")));
   const v1 = await H(A, () => [...window.__recapp.items.values()].find(i => i.word === "ためしの声").id);
-  check("送ると、そのトークが開き、下にメッセージ欄と「いっしょに」「まとめる」がある", await H(A, v => document.getElementById("sheet").dataset.view === v && !!document.getElementById("cw") && !!document.querySelector('[data-act="dub"]') && !!document.querySelector('[data-act="make"]'), v1) && uploads[0].type === "audio/webm");
+  check("送ると、そのトークが開き、下にいちばん大きく「声で返信」、文は ⌨ を押したときだけ。「いっしょに」「つなげる」もある", await H(A, v => document.getElementById("sheet").dataset.view === v && !!document.querySelector('#cmp .micbig[data-act="voice"]') && !document.getElementById("cw") && !!document.querySelector('#cmp [data-act="kbd"]') && !!document.querySelector('[data-act="dub"]') && !!document.querySelector('[data-act="make"]'), v1) && uploads[0].type === "audio/webm");
   await A.click('[data-act="close"]');
   // 2) 曲のトーク（ファイル）
   await A.click('body > .fab'); await A.setInputFiles("#fa", "/tmp/hk_base.wav"); await until(() => H(A, () => /♪ 0:08/.test(document.getElementById("rec").textContent)));
@@ -98,10 +98,15 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const B = await dev("B", false, "#" + a1);
   check("共有リンクを開くと、そのトークが開く", await until(() => H(B, id => document.getElementById("sheet").dataset.view === id, a1)));
   check("メッセージ欄は、声と文だけ（写真・動画のボタンはない）", await H(B, () => !!document.querySelector('#cmp [data-act="voice"]') && !document.getElementById("cp") && !document.getElementById("cv")));
-  await B.fill("#cw", "いい曲。2番も聞きたい"); await B.click('[data-act="reply"]');
+  // 長押しで説明
+  const bb = await B.$('#cmp [data-act="voice"]'); const bx = await bb.boundingBox(); await B.mouse.move(bx.x + 20, bx.y + 10); await B.mouse.down(); await sleep(700);
+  check("長押しすると、そのボタンの短い説明が出る", /声で返信：押すと、すぐ録れます/.test(await H(B, () => (document.querySelector(".tip") || {}).textContent || "")));
+  await B.mouse.up(); await sleep(200);
+  check("長押しのあとは、押したことにならない（録る画面は開かない）", await H(B, () => !document.getElementById("rec")));
+  await B.click('[data-act="kbd"]'); await B.fill("#cw", "いい曲。2番も聞きたい"); await B.click('[data-act="reply"]');
   check("文で返信すると、トークの下に吹き出しで並ぶ", await until(() => H(B, a => { const r = window.__recapp.repliesOf(a); return r.length === 1 && r[0].t === "txt" && /2番も聞きたい/.test(document.querySelector(".thread").textContent); }, a1)));
   await H(B, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
-  await B.click('[data-act="voice"]'); check("声で返信するときは、前の声を流さずに録る", await H(B, () => !document.getElementById("bal")));
+  await B.click('[data-act="kbdoff"]'); await B.click('[data-act="voice"]'); check("声で返信するときは、前の声を流さずに録る", await H(B, () => !document.getElementById("bal")));
   await B.click('[data-act="rec"]'); await sleep(2500); await B.click('[data-act="recstop"]'); await until(() => H(B, () => !!document.getElementById("wave")));
   await B.click('[data-act="post"]');
   check("声で返信すると、トークにもどり、吹き出しが2つ", await until(() => H(B, a => document.getElementById("sheet").dataset.view === a && document.querySelectorAll(".thread .bub").length === 2, a1)));
@@ -120,19 +125,20 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const lb = await H(B, () => [...window.__recapp.items.values()].find(i => i.word === "ハモってみた").id);
   check("いっしょに録ったものは、新しいトークとして開き、聞くと前の声と自分の声がいっしょに鳴る", await H(B, ([l, a]) => { const h = window.__recapp, it = h.items.get(l); return it.rel === "dub" && it.on === a && it.pg === .6 && document.getElementById("sheet").dataset.view === l && h.audioOf(it).length === 2; }, [lb, a1]));
   check("トークの画面・録る画面にも、録音のことば（重ねる・書き出す・トラック・ミキサー・テープ・重なり）がない", await H(B, () => !/重ね|書き出|トラック|ミキサー|テープ/.test(document.body.innerText + [...document.querySelectorAll("[aria-label]")].map(e => e.getAttribute("aria-label")).join(""))));
-  // 5) まとめる
+  // 5) つなげる
   const C = await dev("C"); await until(() => H(C, l => window.__recapp.items.has(l), lb)); await H(C, a => location.hash = a, a1); await until(() => H(C, a => document.getElementById("sheet").dataset.view === a, a1));
   await C.click('[data-act="make"]');
-  check("まとめるを押すと、このトークとつながった声が並び、このトークには ✓ が入っている", await H(C, a => document.querySelectorAll(".mk").length === 4 && document.querySelector(`[data-act="pick"][data-id="${a}"]`).getAttribute("aria-pressed") === "true", a1));
+  check("つなげるを押すと、このトークとつながった声が並び、このトークには 1 が入っている", await H(C, a => { const b = document.querySelector(`[data-act="pick"][data-id="${a}"]`); return document.querySelectorAll(".mk").length === 4 && b.getAttribute("aria-pressed") === "true" && b.textContent.trim() === "1"; }, a1));
   const vr = await H(C, a => window.__recapp.repliesOf(a).find(r => r.t === "snd").id, a1);
-  await C.click(`[data-act="pick"][data-id="${lb}"]`); await C.click(`[data-act="pick"][data-id="${vr}"]`);
+  await C.click(`[data-act="pick"][data-id="${vr}"]`); await C.click(`[data-act="pick"][data-id="${lb}"]`);
+  check("押した順に 2・3 と番号がつく", await H(C, ([v, l]) => document.querySelector(`[data-act="pick"][data-id="${v}"]`).textContent.trim() === "2" && document.querySelector(`[data-act="pick"][data-id="${l}"]`).textContent.trim() === "3", [vr, lb]));
   await C.$eval(`[data-vol="${lb}"]`, el => { el.value = 50; el.dispatchEvent(new Event("input", {bubbles: true})); });
-  await C.fill("#dw", "みんなの声で1曲"); await C.click('[data-act="mkpost"]');
+  await C.fill("#dw", "みんなの声をつなげた"); await C.click('[data-act="mkpost"]');
   await until(() => H(C, () => [...window.__recapp.items.values()].some(i => i.rel === "mk")), 30000);
   const mk = await H(C, () => [...window.__recapp.items.values()].find(i => i.rel === "mk").id), bo = await H(C, () => window.__lastBounce);
-  check("まとめると、声を自動で1本にして大きさをそろえ（-14 LUFS・山 -1dB）、元の声が記録に残る", await H(C, ([m, a, l, v]) => { const it = window.__recapp.items.get(m); return it.t === "snd" && JSON.stringify(it.from.slice().sort()) === JSON.stringify([a, l, v].sort()) && it.mix.get(l) === .5 && document.getElementById("sheet").dataset.view === m; }, [mk, a1, lb, vr]) && Math.abs(bo.L1 + 14) <= 1 && bo.peak <= .892, JSON.stringify(bo));
-  await C.fill("#cw", "これ好き"); await C.click('[data-act="reply"]');
-  check("まとめたトークにも、また返信できる", await until(() => H(C, m => window.__recapp.repliesOf(m).length === 1, mk)));
+  check("つなげると、選んだ順に声を並べ（曲 8秒 → 0.3秒あけて声 → 0.3秒あけていっしょの声）、自動で1本にして大きさをそろえ（-14 LUFS・山 -1dB）、元の声が記録に残る", JSON.stringify(await H(C, () => window.__lastMake)) === JSON.stringify([0, 8300, 8300 + Math.round((r.vd || 0))]) || (await H(C, () => { const m = window.__lastMake; return m.length === 3 && m[0] === 0 && m[1] === 8300 && m[2] > 8300; })) && await H(C, ([m, a, l, v]) => { const it = window.__recapp.items.get(m); return it.t === "snd" && JSON.stringify(it.from.slice().sort()) === JSON.stringify([a, l, v].sort()) && it.mix.get(l) === .5 && document.getElementById("sheet").dataset.view === m; }, [mk, a1, lb, vr]) && Math.abs(bo.L1 + 14) <= 1 && bo.peak <= .892, JSON.stringify(bo));
+  await C.click('[data-act="kbd"]'); await C.fill("#cw", "これ好き"); await C.click('[data-act="reply"]');
+  check("つなげたトークにも、また返信できる", await until(() => H(C, m => window.__recapp.repliesOf(m).length === 1, mk)));
   await H(A, m => location.hash = m, mk); await until(() => H(A, m => document.getElementById("sheet").dataset.view === m, mk)); await A.click('[data-act="heart"]');
   check("♡ は1人1回", await until(() => A.isDisabled('[data-act="heart"]')));
   // 6) 保存（この端末に・外には送らない）
@@ -159,7 +165,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   FAIL.on = true; FAIL.after = 4; await F.click('[data-act="seed"]');
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
-  check("もう一度押すと続きから入れ、二重に入れない（曲・いっしょに・返信・ラジオのリレー・まとめ）", await until(() => H(F, n => { const h = window.__recapp, its = [...h.items.values()]; const r0 = its.find(x => x.word === "深夜ラジオ（声で続きを返信してね）"), m = its.find(x => x.rel === "mk" && x.word === "夏の曲に、ラジオの声をのせた"); return h.items.size === n + 11 && r0 && h.repliesOf(r0.id).length === 3 && m && h.srcsOf(m).length === 2; }, nf), 25000));
+  check("もう一度押すと続きから入れ、二重に入れない（曲・いっしょに・返信・ラジオのリレー・つなげたもの）", await until(() => H(F, n => { const h = window.__recapp, its = [...h.items.values()]; const r0 = its.find(x => x.word === "深夜ラジオ（声で続きを返信してね）"), m = its.find(x => x.rel === "mk" && x.word === "夏の曲のあとに、ラジオの声"); return h.items.size === n + 11 && r0 && h.repliesOf(r0.id).length === 3 && m && h.srcsOf(m).length === 2; }, nf), 25000));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);
