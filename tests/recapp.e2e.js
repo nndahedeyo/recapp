@@ -79,14 +79,18 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const send = async p => { const n = await H(p, () => window.__recapp.items.size); await p.click('[data-act="post"]'); await until(() => H(p, n => window.__recapp.items.size === n + 1 && !!document.querySelector('[data-act="rec"]'), n), 30000); return view(p); };
   const A = await dev("A", true);
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /消せません/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
-  check("しくみは「できることは ● だけ」「途中なら いっしょに・最後のあとなら 続き」「長押し」を書く", await H(A, () => { const t = document.getElementById("sheet").textContent; return /できることは/.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
+  check("しくみは「聞く・録る・送る」の3つだけを、順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /3つだけ/.test(t) && /聞く.*録る.*送る/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
   await A.click('[data-act="first"]');
   check("はじめての人には、真ん中に大きな ● だけ", await H(A, () => !!document.querySelector(".hello .fab") && document.querySelectorAll(".hello button").length === 1));
   // 1) 新しいテープ：その場で録って送る
   await H(A, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
   await A.click('.hello [data-act="new"]');
   check("新しいテープの画面は、▶ と ● だけ（文の欄・♡・つなげるなどはない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,rec" && !document.querySelector("textarea,input[type=text],[data-act=heart],[data-act=make],[data-act=dub]")));
-  await recFor(A, 2500);
+  const hint = p => H(p, () => document.getElementById("hint").textContent);
+  check("いま何をすればいいかが、ひと言で出る（● を押して話す…）", /を押して、話す/.test(await hint(A)));
+  await A.click('[data-act="rec"]'); await until(() => H(A, () => !!document.getElementById("mtr")));
+  check("録っているあいだは「終わったら ■」", /終わったら ■/.test(await hint(A))); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
+  check("録り終えると「▶ で聞いてみる。よければ ✓ で送る」", /聞いてみる.*✓ で送る/.test(await hint(A)));
   check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない・静かなところの雑音を消す）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし" && window.__lastTake.gate >= 6));
   const v1 = await send(A);
   check("送ると、そのテープが開く（声1本・0秒目から）。大きさは自動でそろう（-16 LUFS 前後・山 -1dB 以下）", await H(A, v => { const h = window.__recapp, it = h.items.get(v), P = window.__lastPack; return it && !it.on && h.audioOf(it).length === 1 && it.snd.o < 400 && Math.abs(P.L1 + 16) <= 1.5; }, v1) && uploads[0].type === "audio/webm", JSON.stringify(await H(A, () => window.__lastPack)));
@@ -103,6 +107,15 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("● を長押しすると、短い説明が出る（途中なら いっしょに・最後のあとなら 続き）", /いっしょに.*続き/.test(await H(B, () => (document.querySelector(".tip") || {}).textContent || "")));
   await B.mouse.up(); await sleep(300);
   check("長押しのあとは、押したことにならない（録りはじめない）", await H(B, () => !document.getElementById("mtr")));
+  check("テープを開くと「▶ で聞く。● で この位置から いっしょに」", /▶ で聞く。● を押すと、この位置からいっしょに/.test(await hint(B)));
+  check("聞く位置を示すものは1つだけ（帯と赤い線がひとつながり）", await H(B, () => !document.querySelector("input[type=range]") && document.querySelectorAll(".head").length === 1));
+  { const rb = await (await B.$("#ruler")).boundingBox(); await B.mouse.click(rb.x + rb.width * .5, rb.y + rb.height / 2); }
+  check("上の帯をさわると、そこへ動く（8秒のテープの真ん中＝4秒）", Math.abs(await H(B, () => window.__recapp.ph()) - 4) < .2);
+  await B.keyboard.press("ArrowRight");
+  check("帯は ← → でも1秒ずつ動く", Math.abs(await H(B, () => window.__recapp.ph()) - 5) < .2);
+  await H(B, () => window.__recapp.setPH(8.1));
+  check("最後のあとにいると「● でこのあとに続き」", /このあとに続き/.test(await hint(B)));
+  await H(B, () => window.__recapp.setPH(0));
   // 4) はじめから ●：曲を流しながら録る＝いっしょに（スピーカーで）
   await H(B, () => { window.__simCfg = {spk: .03, mic: .015, bleed: .4}; window.__lastPlay = null; });
   await B.click('[data-act="rec"]'); await until(() => H(B, () => !!window.__lastPlay)); await sleep(6000); await B.click('[data-act="recstop"]');

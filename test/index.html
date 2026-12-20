@@ -126,7 +126,9 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .row{grid-template-columns:120px minmax(0,1fr)}
 .lane svg{display:block}
 .tape{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:6px}
-#ph{width:100%;accent-color:var(--rec);margin:0}
+.strip{position:relative;display:grid;gap:4px}
+.ruler{height:22px;border-radius:8px;cursor:pointer;touch-action:none;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 10%),var(--bg)}
+.hint{margin:0;text-align:center;font-size:13.5px;color:var(--sub);line-height:1.6}.hint b{color:var(--ink)}.hint small{display:block;font-size:12px}
 #lanes{position:relative;display:grid;gap:4px;min-height:30px}
 .row1{position:relative;height:26px}
 .ln{position:absolute;top:0;bottom:0;border:0;border-radius:6px;padding:0 6px;cursor:pointer;min-width:4px;overflow:hidden;text-align:left}
@@ -136,7 +138,8 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .dw{flex:1 0 100%;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 .ln.off{opacity:.2}
 .ln.me{background:var(--rec);opacity:.9;pointer-events:none}
-.head{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);transform:translateX(-1px);pointer-events:none}
+.head{position:absolute;top:0;bottom:-3px;width:2px;background:var(--rec);transform:translateX(-1px);pointer-events:none}
+.head b{position:absolute;top:3px;left:-7px;width:16px;height:16px;border-radius:50%;background:var(--rec);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .tm{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
 .tp .meter{width:60px}
 .ib.huge{width:88px;height:88px}.ib.huge svg{width:42px;height:42px}
@@ -555,7 +558,8 @@ function openView(id) {
   const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [];
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="テープ">
     <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it ? ib("share", "share", "共有") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
-    <div class="tape"><input type="range" id="ph" min="0" max="1" step="0.01" value="0" aria-label="いまの位置"><div id="lanes"></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <p class="hint" id="hint"></p>
     <div class="tp" id="tp"></div>
     ${kids.length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
   </div>`;
@@ -567,13 +571,21 @@ function drawTape() {   // 声の横棒。押すと、その声を止める・�
   const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%;background:${a.pk ? `hsl(${hue(a.pk)} 45% 55%)` : "var(--sub)"}">${a.w ? `<span>${esc(a.w)}</span>` : ""}</button>`);
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
-  el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("") + `<i class="head" id="head" style="left:${(PH / D * 100).toFixed(2)}%"></i>`;
-  el.dataset.d = D; const ph = $("ph"); ph.max = D.toFixed(2); ph.value = PH; $("pos").textContent = secOf(PH); $("len").textContent = secOf(D);
+  el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
+  el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
 }
-function setPH(v) { PH = Math.max(0, v); const el = $("lanes"); if (!el) return; const D = +el.dataset.d || 1; $("head").style.left = Math.min(100, PH / D * 100).toFixed(2) + "%"; $("pos").textContent = secOf(PH); $("ph").value = PH;
-  const rl = $("recln"); if (rl) rl.style.width = Math.max(.5, (PH - draft.P) / D * 100).toFixed(2) + "%"; if (PH > D - .05) { drawTape(); } }
+function setPH(v) { const el = $("lanes"); if (!el) { PH = Math.max(0, v); return; } const D = +el.dataset.d || 1; PH = Math.max(0, recState ? v : Math.min(v, D));   // 録っていないときは、テープの終わりまで $("head").style.left = Math.min(100, PH / D * 100).toFixed(2) + "%"; $("pos").textContent = secOf(PH); $("ruler").setAttribute("aria-valuenow", PH.toFixed(1)); hint();
+  const rl = $("recln"); if (rl) rl.style.width = Math.max(.5, (PH - draft.P) / D * 100).toFixed(2) + "%"; if (recState && PH > D - .05) drawTape(); }
 function tick() { cancelAnimationFrame(raf); const go = () => { if (!PLAY && !recState) return; setPH(PLAY ? PLAY.P0 + (ac().currentTime - PLAY.t0) : PH); if (recState && !recState.busy) { const m = $("mtr"); if (m) { const pk = recState.peak || 0; m.firstChild.style.width = Math.min(100, Math.sqrt(pk) * 100) + "%"; m.classList.toggle("hot", pk > .9); } }
   if (PLAY && !recState && PH >= PLAY.end) { stopAll(); setPH(PLAY ? PLAY.end : PH); drawRec(); return; } raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); }
+function hint() {   // いま何をすればいいかを、ひと言で
+  const el = $("hint"); if (!el) return; const R = recState, end = endOf(curLs());
+  el.innerHTML = R ? (R.busy ? "整えています…" : "録っています。終わったら <b>■</b>")
+    : draft && draft.snd ? "<b>▶</b> で聞いてみる。よければ <b>✓</b> で送る（ひと言はなくてもよい）。やりなおすなら <b>↺</b>"
+    : !CUR ? "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"
+    : PH >= end - .05 ? "<b>●</b> を押すと、このあとに<b>続き</b>を録れます"
+    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります</small>`;
+}
 function drawRec() {   // 下のボタン：いつも ▶ と ●。録ったあとは ↺ と ✓
   const el = $("tp"); if (!el) return; const R = recState, d = draft && draft.snd;
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
@@ -583,6 +595,7 @@ function drawRec() {   // 下のボタン：いつも ▶ と ●。録ったあ
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
   if (!R && d) drawTape();
+  hint();
 }
 async function playFrom(P) {   // いまの位置から流す（録った声があれば、それも）。最後にいたら、はじめから
   const d = draft && draft.snd, end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0); if (P >= end - .05) P = 0;
@@ -610,12 +623,12 @@ async function post() {   // ✓ 送る：元のテープ＋この声の、新�
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
   } catch (e) { return toast("⚠ もう一度どうぞ"); }
   const ev = await put(SK, KM, JSON.stringify(o), par ? [["e", par.id]] : []);
-  draft = null; dirty = true; draw(); openView(ev.id); toast("✓");
+  draft = null; dirty = true; draw(); openView(ev.id); toast("✓ 送りました。この上にだれかが録ると、新しいテープが生まれます");
 }
 async function share(id) {
   const url = location.href.split("#")[0] + "#" + id;
   try { if (navigator.share) { await navigator.share({url}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(url); toast("⤴ ✓"); } catch (e) { toast(url); }
+  try { await navigator.clipboard.writeText(url); toast("⤴ リンクを写しました"); } catch (e) { toast(url); }
 }
 // ---------- 書き込む ----------
 async function put(sk, kind, content, tags, at) { const ev = await Sig.signEvent({kind, created_at: at, tags: [["t", NS], ...tags], content}, sk); await take(ev, true); publish(ev); return ev; }
@@ -660,12 +673,11 @@ function openInfo(first) {
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false;
   sh.innerHTML = `<div class="sh info" role="dialog" aria-label="しくみ">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
     <h2 style="margin:0">recapp</h2>
-    <p>声のテープです。できることは <b>●（録る）</b> だけ。登録も運営もありません。</p>
-    ${LEG("rec", "テープの<b>いまの位置から</b>、聞こえている声を流しながら録ります。声の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返信・ラジオのリレー）になります")}
-    ${LEG("send", "録った声は、元のテープ＋その声の<b>新しいテープ</b>になります。元のテープもそのまま残ります。送る前に<b>ひと言</b>つけられます（なくてもよい）")}
-    ${LEG("♪", "テープの横棒が、ひとりひとりの声。押すとその声を止めて聞けます。止めたまま ● を押すと、その声を外して録れます")}
-    ${LEG("play", "聞く（いまの位置から）。上の細い棒で、位置を動かせます")}
-    <p>ずれ合わせ・流れた声の差し引き・静かなところの雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫です。どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
+    <p>声のテープです。登録も運営もありません。使い方は、3つだけ。</p>
+    ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
+    ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>")}
+    ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
+    <p>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -725,7 +737,14 @@ document.addEventListener("click", async e => {
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
 });
-document.addEventListener("input", e => { if (e.target.id === "dw" && draft) { draft.w = e.target.value; return; } if (e.target.id === "ph" && !recState) { const v = +e.target.value; if (PLAY) { stopAll(); setPH(v); playFrom(v); } else { setPH(v); drawRec(); } } });
+document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value; });
+// 上の帯：さわった位置へ（聞いているときは、そこから聞きなおす）
+let SCRUB = false; const scrubTo = x => { const r = $("ruler").getBoundingClientRect(), D = +$("lanes").dataset.d || 1; setPH(Math.max(0, Math.min(1, (x - r.left) / r.width)) * D); };
+const scrubEnd = () => { if (!SCRUB) return; SCRUB = false; if (PLAY) { const v = PH; stopAll(); playFrom(v); } else drawRec(); };
+document.addEventListener("pointerdown", e => { if (e.target.id !== "ruler" || recState) return; SCRUB = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} scrubTo(e.clientX); });
+document.addEventListener("pointermove", e => { if (SCRUB) scrubTo(e.clientX); });
+document.addEventListener("pointerup", scrubEnd); document.addEventListener("pointercancel", scrubEnd);
+document.addEventListener("keydown", e => { if (e.target.id !== "ruler" || recState || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); setPH(Math.min(+$("lanes").dataset.d || 1, PH + (e.key === "ArrowRight" ? 1 : -1))); SCRUB = true; scrubEnd(); });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (HEX.test(h) && $("sheet").dataset.view !== h) { if (items.has(h)) openView(h); else WANT = h; } });
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
