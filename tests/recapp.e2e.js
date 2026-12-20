@@ -32,9 +32,20 @@ const subs = new Set();
 function relay(ws) {
   if (!/^wss:\/\/(relay\.damus\.io|nos\.lol|relay\.primal\.net)\/?$/.test(ws.url())) realSockets++;
   ws.onMessage(m => { const d = JSON.parse(m);
-    if (d[0] === "REQ") { for (const e of store) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1]}); }
-    if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
+    if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#t"] || (e.tags || []).some(t => t[0] === "t" && f["#t"].includes(t[1])));
+      for (const e of store.filter(ok)) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok}); }
+    if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
 }
+// パスキーのまね（キーチェーンは試験の外に置き、ブラウザをまたいで同じものが出る）
+const KC = {};
+const PKM = () => {
+  const u8 = a => new Uint8Array(a), prfOf = id => { const o = new Uint8Array(32); for (let i = 0; i < 32; i++) o[i] = (id[i % id.length] * 7 + i) & 255; return o.buffer; };
+  const mk = c => ({rawId: u8(c.id).buffer, id: "x", type: "public-key", response: {userHandle: u8(c.user).buffer}, getClientExtensionResults: () => ({prf: {results: {first: prfOf(c.id)}}})});
+  window.PublicKeyCredential = window.PublicKeyCredential || function () {};
+  Object.defineProperty(navigator, "credentials", {value: {
+    create: async o => { const c = {id: [...crypto.getRandomValues(new Uint8Array(16))], user: [...new Uint8Array(o.publicKey.user.id)]}; await window.__kcSave(c); return {...mk(c), getClientExtensionResults: () => ({prf: {enabled: true, results: {first: prfOf(c.id)}}})}; },
+    get: async o => { const c = await window.__kcGet(); if (!c) throw Object.assign(new Error("なし"), {name: "NotAllowedError"}); return mk(c); }}});
+};
 // まねの部屋：流した音（スピーカーの遅れ → 部屋の響き → 小さく）と、弾く人の音（聞こえた時刻に合わせて弾く）が、マイクの遅れのあとで入る
 const SIM = () => {
   window.__T = 1;
@@ -65,6 +76,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true}); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
     await c.routeWebSocket(/.*/, relay); await c.route(/^https:\/\/blossom\.(primal\.net|nostr\.build)\//, blossom);
     await c.route(/^https?:\/\/(?!127\.0\.0\.1|blossom\.)/, r => { outside.push(name + " " + r.request().url()); r.fulfill({status: 404, body: ""}); });
+    await c.exposeFunction("__kcSave", x => { KC.c = x; }); await c.exposeFunction("__kcGet", () => KC.c || null); await c.addInitScript(PKM);
     await c.addInitScript(SIM); await c.addInitScript(MEAS); if (!first) await c.addInitScript(() => { try { localStorage.setItem("recapp-test.seen", "1"); } catch (e) {} });
     const p = await c.newPage(); p.on("pageerror", e => errs.push(name + ": " + e.message)); await p.goto(U + hash); await p.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); return p;
   }
@@ -77,14 +89,18 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const view = p => H(p, () => document.getElementById("sheet").dataset.view);
   const recFor = async (p, ms) => { await p.click('[data-act="rec"]'); await until(() => H(p, () => !!document.getElementById("mtr"))); await sleep(ms); await p.click('[data-act="recstop"]'); await until(() => H(p, () => !!document.querySelector('[data-act="post"]')), 30000); };
   const send = async p => { const n = await H(p, () => window.__recapp.items.size); await p.click('[data-act="post"]'); await until(() => H(p, n => window.__recapp.items.size === n + 1 && !!document.querySelector('[data-act="rec"]'), n), 30000); return view(p); };
-  const A = await dev("A", true);
+  const A = await dev("A", true); const A_SK = await H(A, () => JSON.parse(localStorage.getItem("recapp-test.sk")));
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /消せません/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
   check("しくみは「聞く・録る・送る」の3つだけを、順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /3つだけ/.test(t) && /聞く.*録る.*送る/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
   await A.click('[data-act="first"]');
   await A.click('[data-act="me"]');
-  check("右上の「名前」で、自分の名前と色の画面（公開され残ること・本名でなくてよいことを書く）", await H(A, () => /公開され、送った記録とともに残ります/.test(document.getElementById("sheet").textContent) && /本名でなくてよい/.test(document.getElementById("mn").placeholder)));
-  await A.fill("#mn", "あお\u202e<b>x</b>ずっと長い名前をつけてみるとどうなるかな"); await A.click('[data-act="hue"][data-h="195"]'); await A.click('[data-act="saveme"]');
-  check("名前は20字まで・見えない文字はのぞく。右上に自分の名前が出る", await until(() => H(A, () => { const w = window.__recapp.who(window.__recapp.ME); return w && w.n.length <= 20 && w.n.startsWith("あお<b>x</b>ずっと") && !/\u202e/.test(w.n) && w.c === 195 && document.getElementById("me").textContent.startsWith("あお<b>"); })), JSON.stringify(await H(A, () => [window.__recapp.who(window.__recapp.ME), document.getElementById("me").textContent])));
+  check("右上の「名前」で、あなたの画面（写真をえらぶ・名前・公開され残ること・分かる写真は乗せない）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /公開され、送った記録とともに残ります/.test(t) && /分かる写真は乗せないで/.test(t) && !!document.getElementById("pf") && /本名でなくてよい/.test(document.getElementById("mn").placeholder) && !document.querySelector("[data-act=hue]"); }));
+  const up0 = uploads.length; await A.setInputFiles("#pf", "/tmp/face.jpg");
+  check("写真をえらぶと、正方形に切ったアイコンがその場に出る", await until(() => H(A, () => !!document.querySelector("#picv img"))));
+  await A.fill("#mn", "あお\u202e<b>x</b>ずっと長い名前をつけてみるとどうなるかな"); await A.click('[data-act="saveme"]');
+  await until(() => uploads.length > up0);
+  { const u = uploads[uploads.length - 1], body = blobs.get(u.x).body; check("アイコンは 256px の webp・80KB 以下に描きなおして置く（撮った機械・場所などの情報は消える）", u.type === "image/webp" && body.length <= 80000 && body.indexOf("SecretCam") < 0 && body.indexOf("Exif") < 0 && body.readUInt32LE(4) > 0, u.type + " " + body.length); }
+  check("名前は20字まで・見えない文字はのぞく。右上に自分のアイコンと名前。色は写真から（赤い写真なら赤）", await until(() => H(A, () => { const w = window.__recapp.who(window.__recapp.ME); return w && w.n.length <= 20 && w.n.startsWith("あお<b>x</b>ずっと") && !/\u202e/.test(w.n) && w.c != null && (w.c < 30 || w.c > 330) && !!w.i && document.getElementById("me").textContent.startsWith("あお<b>") && !!document.querySelector("#me img"); })), JSON.stringify(await H(A, () => [window.__recapp.who(window.__recapp.ME), document.getElementById("me").textContent])));
   await A.click('[data-act="close"]');
   check("はじめての人には、真ん中に大きな ● だけ", await H(A, () => !!document.querySelector(".hello .fab") && document.querySelectorAll(".hello button").length === 1));
   // 1) 新しいテープ：その場で録って送る
@@ -99,7 +115,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない・静かなところの雑音を消す）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし" && window.__lastTake.gate >= 6));
   const v1 = await send(A);
   check("聞く位置の赤い線は、動かすとついてくる", await H(A, () => { window.__recapp.setPH(0); const a = document.getElementById("head").style.left; window.__recapp.setPH(1); return parseFloat(a) === 0 && parseFloat(document.getElementById("head").style.left) > 10; }), await H(A, () => document.getElementById("head").style.left + " " + document.getElementById("lanes").dataset.d));
-  check("送ると、そのテープが開く（声1本・0秒目から）。大きさは自動でそろう（-16 LUFS 前後・山 -1dB 以下）", await H(A, v => { const h = window.__recapp, it = h.items.get(v), P = window.__lastPack; return it && !it.on && h.audioOf(it).length === 1 && it.snd.o < 400 && Math.abs(P.L1 + 16) <= 1.5; }, v1) && uploads[0].type === "audio/webm", JSON.stringify(await H(A, () => window.__lastPack)));
+  check("送ると、そのテープが開く（声1本・0秒目から）。大きさは自動でそろう（-16 LUFS 前後・山 -1dB 以下）", await H(A, v => { const h = window.__recapp, it = h.items.get(v), P = window.__lastPack; return it && !it.on && h.audioOf(it).length === 1 && it.snd.o < 400 && Math.abs(P.L1 + 16) <= 1.5; }, v1) && uploads.some(u => u.type === "audio/webm"), JSON.stringify(await H(A, () => window.__lastPack)));
   await A.click('[data-act="close"]');
   // 2) 曲のテープ（8秒）を、ほかの人が送っておく
   const sb = fs.readFileSync("/tmp/hk_base.wav"), sx = crypto.createHash("sha256").update(sb).digest("hex"); blobs.set(sx, {body: sb, type: "audio/wav"});
@@ -133,7 +149,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   await B.fill("#dw", "ハモってみた <img src=x onerror=window.__x=1>"); await B.click('#tp [data-act="play"]'); await sleep(300); await B.click('#tp [data-act="stop"]');
   check("聞きなおしても、書いたひと言は消えない", await H(B, () => /ハモってみた/.test(document.getElementById("dw").value)));
   const lb = await send(B);
-  check("ひと言は、その声の横棒に出る（文字のまま。画面の部品にはならない）", await H(B, l => { const it = window.__recapp.items.get(l), ln = document.querySelector(`#lanes [data-id="${l}"]`); window.__recapp.draw(); return /^ハモってみた <img/.test(it.w) && ln.textContent === it.w && !document.querySelector("#lanes img,#list img") && !window.__x; }, lb));
+  check("ひと言は、その声の横棒に出る（文字のまま。画面の部品にはならない）", await H(B, l => { const it = window.__recapp.items.get(l), ln = document.querySelector(`#lanes [data-id="${l}"]`); window.__recapp.draw(); return /^ハモってみた <img/.test(it.w) && ln.textContent === it.w && !ln.querySelector("img") && !window.__x; }, lb));
   check("送ると、元のテープ＋自分の声の、新しいテープが開く（声2本・0秒目から）", await H(B, ([l, a]) => { const h = window.__recapp, it = h.items.get(l); return it.on === a && it.snd.o < 300 && h.audioOf(it).length === 2 && document.querySelectorAll("#lanes .ln").length === 2; }, [lb, a1]));
   check("テープの名前＝はじめの声のひと言（あとの声のテープでも、上と一覧に出る）", await H(B, ([l, w]) => document.querySelector(".tt").textContent === w && (window.__recapp.draw(), document.querySelector(`#list [data-open="${l}"] .w1`).textContent === w), [lb, "夏の曲"]));
   check("声の頭に、録った人のしるし。このテープで録った声のしるしは押せない", await H(B, ([l, a]) => !!document.querySelector(`#lanes .av[data-act="src"][data-id="${a}"]`) && !document.querySelector(`#lanes [data-act="src"][data-id="${l}"]`) && document.querySelectorAll("#lanes .av").length === 2, [lb, a1]));
@@ -145,7 +161,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("↑ で元のテープにもどれ、元のテープには ↳ で新しいテープが出る", await (async () => { await B.click('[data-act="up"]'); return H(B, ([l, a]) => document.getElementById("sheet").dataset.view === a && !!document.querySelector(`.kids [data-open="${l}"]`), [lb, a1]); })());
   check("画面のどこにも、録音のことば・チャットのことば（重ねる・書き出す・トラック・ミキサー・返信・つなげる・まとめる）がない", !WORDS.test(await words(B)));
   await until(() => H(B, v => window.__recapp.items.has(v), v1)); await H(B, v => location.hash = v, v1); await until(() => H(B, v => document.getElementById("sheet").dataset.view === v, v1));
-  check("しるしは、名前の1文字目", await until(() => H(B, () => (document.querySelector("#lanes .av") || {}).textContent === "あ")));
+  check("声の頭のしるしは、その人のアイコンの写真（置き場から取り、指紋を確かめたもの）", await until(() => H(B, () => !!document.querySelector("#lanes .av img") && !!document.querySelector("#ppl img"))));
   check("ほかの人の名前と色が、声の横棒と人の一覧に出る", await until(() => H(B, () => /^あお<b>/.test(document.querySelector("#lanes .ln b") ? document.querySelector("#lanes .ln b").textContent : "") && /あお/.test(document.getElementById("ppl").textContent))));
   await B.click('#ppl [data-act="who"]');
   check("名前を押すと、その人の声が入ったテープの一覧", await H(B, v => /この人の声が入ったテープ/.test(document.getElementById("sheet").textContent) && !!document.querySelector(`#sheet [data-open="${v}"]`) && !document.getElementById("mn"), v1));
@@ -213,6 +229,17 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("声のない記録・前の版の記録（文・♡）は入れない", await H(E, async snd => { const s = async c => window.__take(await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify(c)}, Sig.newKey())); return !(await s({v: 6})) && !(await s({v: 5, t: "txt", word: "文"})) && !(await s({v: 5, t: "snd", snd})); }, snd));
   check("長すぎるひと言は60字まで、見えない文字は取りのぞく", await H(E, async snd => { const ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, snd, w: "\u202eあ".repeat(100)})}, Sig.newKey()); await window.__take(ev); const w = window.__recapp.items.get(ev.id).w; return w.length === 60 && !/\u202e/.test(w); }, snd));
   swap.clear();
+  // 9b) パスキーで、ほかのブラウザでも同じあなた
+  while (await A.isVisible("#sheet")) await A.click('#sheet [data-act="close"]'); await A.click('[data-act="me"]'); await A.click('[data-act="pksave"]');
+  check("パスキーで守ると、封をしたかぎ（中身は読めない）が中継に置かれる", await until(() => H(A, () => /守っています/.test(document.getElementById("sheet").textContent))) && store.some(e => e.kind === 14161 && e.pubkey === (KC.c ? Buffer.from(KC.c.user).toString("hex") : "") && !e.content.includes(A_SK)));
+  const G = await dev("G"); const g0 = await H(G, () => window.__recapp.ME);
+  await G.click('[data-act="me"]'); await G.click('[data-act="pkrestore"]');
+  await G.waitForNavigation({timeout: 15000}).catch(() => {}); await G.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
+  const g1 = await H(G, () => window.__recapp.ME), aMe = await H(A, () => window.__recapp.ME);
+  check("ほかのブラウザで「パスキーで戻る」を押すと、同じあなたになる（名前とアイコンも同じ）", g1 === aMe && g1 !== g0 && await until(() => H(G, () => /^あお/.test(document.getElementById("me").textContent))));
+  KC.c = {id: [1, 2, 3], user: [...Buffer.from("ab".repeat(32), "hex")]};
+  const G2 = await dev("G2"); await G2.click('[data-act="me"]'); await G2.click('[data-act="pkrestore"]');
+  check("控えのないパスキーでは戻らない（そのまま・理由を出す）", await until(() => H(G2, () => /控えが中継に見つかりません/.test(document.getElementById("toast").textContent)), 15000));
   // 10) 試しのテープ（止まったら続きから・二重に入れない）
   const F = await dev("F"); await H(F, () => { localStorage.setItem("recapp-test.seed5", "1"); localStorage.setItem("recapp-test.seedp", "[\"x\",\"y\"]"); });
   const nf = await H(F, () => window.__recapp.items.size);

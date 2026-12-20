@@ -137,7 +137,6 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .tp{flex-wrap:wrap}
 .tt{margin:2px 2px 0;font-size:18px;line-height:1.35;display:flex;align-items:center;gap:8px;text-wrap:balance}
 .nt{color:var(--sub);font-weight:400}
-.pd{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;margin-right:4px;vertical-align:-1px}
 .ppl{display:flex;flex-wrap:wrap;gap:6px}
 .pp{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;color:var(--ink);display:inline-flex;align-items:center}
 .who{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 10px}
@@ -145,13 +144,17 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .mebtn{border:1px solid var(--line);background:var(--card);border-radius:999px;height:40px;padding:0 12px;font:inherit;font-size:14px;color:var(--ink);display:inline-flex;align-items:center;max-width:40vw}
 .mebtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ln b{font-weight:700}
-.av{position:absolute;top:2px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;padding:0;font:700 11px/18px system-ui,sans-serif;color:#fff;text-align:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);overflow:hidden;z-index:1}
+.av{position:absolute;top:2px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;padding:0;background:none;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);overflow:hidden;z-index:1;display:flex}
+.av .fc{width:100%;height:100%;margin:0;font-size:10px}
+.fc{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;flex:none;margin-right:5px;overflow:hidden;color:#fff;font:700 10px/1 system-ui,sans-serif;font-style:normal;vertical-align:middle}
+.fc img{width:100%;height:100%;object-fit:cover;display:block}
+.fc.big{width:64px;height:64px;font-size:28px;margin:0}
+.tt .fc.big{width:40px;height:40px;font-size:18px}
+.pic{display:flex;align-items:center;gap:12px;cursor:pointer;color:var(--ink);font-size:14px}
+.pic>span:last-child{border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--card)}
 .av.here{cursor:default;box-shadow:none}
 .ln.jn{opacity:.55;pointer-events:none;outline:2px dashed var(--rec);outline-offset:-2px}
 .mef{display:grid;gap:10px}
-.sw{display:flex;flex-wrap:wrap;gap:8px}
-.swc{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer}
-.swc.on{border-color:var(--ink)}
 .list.pk{max-height:46vh;overflow:auto}
 .dw{flex:1 0 100%;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 .ln.off{opacity:.2}
@@ -168,7 +171,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 <body>
 <main>
   <header><h1>recapp <span class="tb">テスト版</span></h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
-    <button class="mebtn" id="me" data-act="me" aria-label="自分の名前と色"></button><button class="ib" data-act="info" aria-label="しくみ">i</button></header>
+    <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="しくみ">i</button></header>
   <div class="list" id="list"></div>
   <p class="seed">テスト版だけ：<button class="btn" style="padding:3px 10px;font-size:12px" data-act="seed">試しのテープを入れる</button></p>
 </main>
@@ -183,10 +186,10 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
-const KM = 4160, KP = 14160;                                 // テープ
+const KM = 4160, KP = 14160, KB = 14161;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.primal.net", "https://blossom.nostr.build"];   // 置き場（はじめの1つに置き、もう1つへ写す）
-const WMAX = 60, NMAX = 20, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
+const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
@@ -235,7 +238,7 @@ function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { co
 // ---------- 記録を読む ----------
 // テープ：{v:6, snd:{u,x,m,d,t,o:何ms目から鳴るか}, w:ひと言, on:元のテープ, off:[止めて録った声], flat:{u,x,m,d}（前の声を1本にしたもの）, j:つないだテープ, jo:つないだ位置(ms)}
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き」。ほかのテープをつなぐと、元のテープのあとにそのテープが続く
-// 名前：{v:6, n:名前, c:色(0-359)}（1人1つ。いちばん新しいものだけ使う）
+// 名前：{v:6, n:名前, c:色(0-359), i:{u,x,m}アイコンの写真}（1人1つ。いちばん新しいものだけ使う）
 const items = new Map(), seen = new Set(), WHO = new Map();
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
 const clean = (s, n) => String(s || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -264,7 +267,7 @@ async function take(ev, mine) {
   if (ev.kind === KP) {   // 名前と色：その人のいちばん新しいものだけ
     let o; try { o = JSON.parse(ev.content); } catch (e) { return false; } if (!o || o.v !== 6) return false;
     const old = WHO.get(ev.pubkey); if (old && old.at >= ev.created_at) return false;
-    WHO.set(ev.pubkey, {n: clean(o.n, NMAX), c: Number.isInteger(o.c) && o.c >= 0 && o.c < 360 ? o.c : null, at: ev.created_at});
+    WHO.set(ev.pubkey, {n: clean(o.n, NMAX), c: Number.isInteger(o.c) && o.c >= 0 && o.c < 360 ? o.c : null, i: o.i ? blobRef(o.i, false) : null, at: ev.created_at});
     keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
   const it = parseThing(ev); if (!it) return false; items.set(it.id, it); iver++;
@@ -312,7 +315,6 @@ function lanesSVG(ls, W = 120, H = 40) {   // 声を横棒で（小さな絵）
   const D = Math.max(1, endOf(ls)), n = Math.min(ls.length, 8), h = Math.max(3, Math.floor((H - 2) / Math.max(n, 1)) - 1), show = ls.slice(-n);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${show.map((a, i) => `<rect x="${(a.o / 1000 / D * W).toFixed(1)}" y="${1 + i * (h + 1)}" width="${Math.max(2, a.snd.d / D * W).toFixed(1)}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${a.pk ? tint(a.pk) : "var(--line)"}"/>`).join("")}</svg>`;
 }
-const dotOf = pk => `<i class="pd" style="background:${tint(pk)}"></i>`;
 function namesOf(pks, n = 3) { const s = pks.slice(0, n).map(pk => `<span class="nm">${dotOf(pk)}${esc(nameOf(pk) || "名なし")}</span>`).join(""); return pks.length > n ? `${s} ほか${pks.length - n}人` : s; }
 
 // ---------- 一覧 ----------
@@ -619,8 +621,8 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   const pos = a => `left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%`;
   const lab = a => { const n = a.fl ? "それまでの声" : a.pk ? nameOf(a.pk) : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
   // 声の頭に、録った人のしるし（名前の1文字目と色）。押すと、その声が録られたテープへ（1本にした声は、1本にする前のテープへ）
-  const av = (a, go) => { const here = !a.src || (CUR && a.src === CUR.id), t = a.fl ? "…" : esc([...(nameOf(a.pk) || "？")][0]);
-    const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px));background:${tint(a.pk)}`;
+  const av = (a, go) => { const here = !a.src || (CUR && a.src === CUR.id), t = a.fl ? `<i class="fc" style="background:var(--sub)">…</i>` : face(a.pk);
+    const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px))`;
     return go && !here ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="この声が録られたテープへ" style="${st}">${t}</button>` : `<span class="av here" aria-hidden="true" style="${st}">${t}</span>`; };
   const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>${av(a, true)}`);
   for (const a of jl) rows.push(`<span class="ln jn" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</span>${av(a, false)}`);   // つなぐテープ（まだ送っていない）
@@ -703,28 +705,102 @@ async function share(id) {
   try { await navigator.clipboard.writeText(url); toast("⤴ リンクを写しました"); } catch (e) { toast(url); }
 }
 
-// ---------- 名前と色（その人のテープ） ----------
-const HUES = [8, 32, 50, 95, 160, 195, 225, 270, 310, 340];
+// ---------- あなた（名前・アイコン・ほかのブラウザでも使う）／その人のテープ ----------
+const FACE = new Map();   // その人のアイコン（置き場から取り、指紋を確かめたもの）
+function face(pk, cls = "fc") {   // アイコン：写真があれば写真、なければ名前の1文字目と色
+  const w = pk && WHO.get(pk), t = esc([...(nameOf(pk) || "？")][0]);
+  if (w && w.i) { const f = FACE.get(w.i.x); if (f && f !== 1) return `<i class="${cls}" style="background:${tint(pk)}"><img src="${f}" alt=""></i>`; if (!f) loadFace(w.i); }
+  return `<i class="${cls}" style="background:${tint(pk)}">${t}</i>`;
+}
+async function loadFace(ref) {
+  FACE.set(ref.x, 1); const ab = await bytesOf(ref).catch(() => null); if (!ab || ab.byteLength > FMAX) return;
+  FACE.set(ref.x, URL.createObjectURL(new Blob([ab], {type: "image/webp"}))); dirty = true; draw(); redrawOpen(); const t = document.querySelector("#sheet .tt [data-pk]"); if (t) t.outerHTML = face(t.dataset.pk, "fc big");
+}
+const dotOf = pk => face(pk);
+let PIC = null;   // 選んだ写真（まだ送っていない）{blob, url, c}
+async function squarePic(file) {   // 写真を真ん中で正方形に切り、256px にする。描きなおすので、撮った場所などの情報は消える
+  const bm = await createImageBitmap(file), s = Math.min(bm.width, bm.height), cv = document.createElement("canvas"); cv.width = cv.height = 256;
+  const g = cv.getContext("2d"); g.drawImage(bm, (bm.width - s) / 2, (bm.height - s) / 2, s, s, 0, 0, 256, 256); bm.close && bm.close();
+  const px = g.getImageData(0, 0, 256, 256).data; let x = 0, y = 0;   // 写真のいちばん目立つ色を、その人の色に
+  for (let i = 0; i < px.length; i += 16) { const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), d = mx - mn; if (d < .12) continue;
+    const h = mx === r ? ((gg - b) / d + 6) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4; x += Math.cos(h * Math.PI / 3) * d; y += Math.sin(h * Math.PI / 3) * d; }
+  const c = x || y ? Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360) : null;
+  const tb = q => new Promise(ok => cv.toBlob(ok, "image/webp", q)); let blob = await tb(.85); if (!blob || blob.type !== "image/webp") blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", .85));
+  for (let q = .7; blob.size > FMAX && q > .3; q -= .15) blob = await tb(q);
+  if (!blob || blob.size > FMAX) throw new Error("写真を小さくできませんでした");
+  return {blob, url: URL.createObjectURL(blob), c};
+}
 function openWho(pk) {
-  stopAll(); if (recState) return; const mine = pk === ME, w = WHO.get(pk) || {}, c0 = colorOf(pk), c = HUES.reduce((m, h) => Math.abs(h - c0) < Math.abs(m - c0) ? h : m, HUES[0]);   // いちばん近い色をはじめに選んでおく
-  const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false; CUR = null; draft = null;
-  const list = [...items.values()].filter(it => it.pk === pk).sort((a, b) => b.at - a.at).slice(0, 300);
-  sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "自分の名前と色" : "この人のテープ"}">
+  stopAll(); if (recState) return; const mine = pk === ME, w = WHO.get(pk) || {};
+  const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false; CUR = null; draft = null; PIC = null;
+  const list = [...items.values()].filter(it => it.pk === pk).sort((a, b) => b.at - a.at).slice(0, 300), kb = LS.get("kbak", null);
+  sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "この人のテープ"}">
     <div class="bar">${ib("close", "back", "もどる")}</div>
-    <h2 class="tt">${dotOf(pk)}${esc(nameOf(pk) || (mine ? "あなた（名前はまだありません）" : "名なし"))}</h2>
-    ${mine ? `<div class="mef"><input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}">
-      <div class="sw" role="radiogroup" aria-label="色">${HUES.map(h => `<button class="swc${h === c ? " on" : ""}" data-act="hue" data-h="${h}" role="radio" aria-checked="${h === c}" aria-label="色" style="background:hsl(${h} 45% 52%)"></button>`).join("")}</div>
-      <p class="hint">名前と色は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>。あとから変えられます（前の名前の記録も残ります）。この名前は、この端末のこのブラウザだけのものです</p>
-      <div class="tp">${ib("saveme", "send", "名前と色をきめる", "", "huge go")}</div></div>` : ""}
+    ${mine ? `<div class="mef">
+      <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
+      <input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}" autocomplete="off">
+      <p class="hint">アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください</p>
+      <div class="tp">${ib("saveme", "send", "アイコンと名前をきめる", "", "huge go")}</div>
+      <h3>ほかのブラウザ・端末でも使う</h3>
+      ${kb ? `<p class="hint">✓ パスキー（Face ID・指紋など）で守っています。ほかのブラウザでは、ここの「<b>パスキーで戻る</b>」を押すだけで、同じあなたになります</p>`
+        : `<p class="hint">パスキー（Face ID・指紋など）で守ると、ほかのブラウザ・機種でも同じあなたで使えます。パスキーは iPhone・Android・パソコンのパスワード管理に入り、機種を変えても残ります</p><button class="btn pri" data-act="pksave">パスキーで守る</button>`}
+      <button class="btn" data-act="pkrestore">パスキーで戻る（前に使っていたあなたに）</button>
+      <p class="hint" style="font-size:12px">戻ると、このブラウザはパスキーのあなたになります。このブラウザで送った記録は、いまの名前のまま残ります</p></div>`
+    : `<h2 class="tt">${face(pk, "fc big").replace("<i ", `<i data-pk="${pk}" `)}${esc(nameOf(pk) || "名なし")}</h2>`}
     <h3>${mine ? "自分の声が入ったテープ" : "この人の声が入ったテープ"}</h3>
     <div class="list">${list.length ? list.map(it => rowHTML(it)).join("") : `<p class="hint">まだありません</p>`}</div>
   </div>`;
-  sh.dataset.hue = c;
 }
+document.addEventListener("change", async e => {
+  if (e.target.id !== "pf" || !e.target.files[0]) return;
+  try { PIC = await squarePic(e.target.files[0]); $("picv").innerHTML = `<i class="fc big" style="background:hsl(${PIC.c ?? colorOf(ME)} 45% 52%)"><img src="${PIC.url}" alt=""></i>`; }
+  catch (x) { PIC = null; toast("⚠ この写真は使えません"); }
+  e.target.value = "";
+});
 async function saveMe() {
-  const n = clean($("mn").value, NMAX), c = +$("sheet").dataset.hue;
-  await put(SK, KP, JSON.stringify({v: 6, n, c: HUES.includes(c) ? c : hue(ME)}), []);
-  dirty = true; draw(); toast("✓ 名前と色をきめました"); openWho(ME);
+  const w = WHO.get(ME) || {}, o = {v: 6, n: clean($("mn").value, NMAX)};
+  try {
+    if (PIC) { const r = await store(PIC.blob, SK); o.i = {u: r.u, x: r.x, m: r.m}; FACE.set(r.x, PIC.url); if (PIC.c != null) o.c = PIC.c; }
+    else { if (w.i) o.i = w.i; if (w.c != null) o.c = w.c; }
+  } catch (x) { return toast("⚠ " + (x.message || "置き場に置けませんでした")); }
+  await put(SK, KP, JSON.stringify(o), []);
+  dirty = true; draw(); toast("✓ アイコンと名前をきめました"); openWho(ME);
+}
+
+// ---------- パスキー（Face ID・指紋など）で、ほかのブラウザでも同じあなた ----------
+// パスキーの「PRF」で、この人だけの秘密を取り出し、それでかぎに封をして中継に置く。パスキーがないと、だれにも開けない（jeni と同じしくみ）
+const SALT = new TextEncoder().encode("recapp/kbak/1");
+const b64u = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const ub64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function prfKey(prf) { const base = await crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]); return crypto.subtle.deriveKey({name: "HKDF", hash: "SHA-256", salt: SALT, info: new TextEncoder().encode("key")}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]); }
+const passkeyOK = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+async function prfGet(allow) {
+  const cred = await navigator.credentials.get({publicKey: {challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, userVerification: "required", allowCredentials: allow ? [{type: "public-key", id: allow}] : [], extensions: {prf: {eval: {first: SALT}}}}});
+  const r = cred.getClientExtensionResults().prf, out = r && r.results && r.results.first; return {cred, prf: out ? new Uint8Array(out) : null};
+}
+async function passkeySave() {
+  if (!passkeyOK()) throw new Error("この端末・ブラウザはパスキーに対応していません");
+  const nm = "recapp・" + (nameOf(ME) || ME.slice(0, 8));
+  const cred = await navigator.credentials.create({publicKey: {rp: {name: "recapp", id: location.hostname}, challenge: crypto.getRandomValues(new Uint8Array(32)), user: {id: Sig.unhex(ME), name: nm, displayName: nm},
+    pubKeyCredParams: [{type: "public-key", alg: -7}, {type: "public-key", alg: -257}], authenticatorSelection: {residentKey: "required", requireResidentKey: true, userVerification: "required"}, extensions: {prf: {eval: {first: SALT}}}}});
+  const ex = cred.getClientExtensionResults().prf || {}; let prf = ex.results && ex.results.first ? new Uint8Array(ex.results.first) : null;
+  if (!prf) { if (ex.enabled === false) throw new Error("このパスキーでは守れません（この端末は未対応）"); prf = (await prfGet(new Uint8Array(cred.rawId))).prf; }
+  if (!prf) throw new Error("このパスキーでは守れません（この端末は未対応）");
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await prfKey(prf), Sig.unhex(SK)));
+  const b = {v: 1, iv: b64u(iv), ct: b64u(ct)}; LS.set("kbak", b); LS.set("kbakAt", now()); await put(SK, KB, JSON.stringify(b), []);
+}
+const KBS = new Map();   // 中継から届いた封（その人のいちばん新しいもの）
+function askBackup(pk) { const s = JSON.stringify(["REQ", "kb", {kinds: [KB], authors: [pk], limit: 3}]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} }
+async function passkeyRestore(wait = 8000) {
+  if (!passkeyOK()) throw new Error("この端末・ブラウザはパスキーに対応していません");
+  const {cred, prf} = await prfGet(null); if (!prf) throw new Error("このパスキーでは戻せません（この端末は未対応）");
+  const pk = Sig.hex(new Uint8Array(cred.response.userHandle || [])); if (!HEX.test(pk)) throw new Error("recapp のパスキーではありません");
+  if (pk === ME) return false;
+  askBackup(pk); const t0 = Date.now(); while (!KBS.has(pk) && Date.now() - t0 < wait) { await new Promise(r => setTimeout(r, 300)); if ((Date.now() - t0) % 3000 < 300) askBackup(pk); }
+  const ev = KBS.get(pk); if (!ev) throw new Error("控えが中継に見つかりません（つながる場所で、もう一度）");
+  let sk; try { const b = JSON.parse(ev.content); sk = Sig.hex(new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: ub64u(b.iv)}, await prfKey(prf), ub64u(b.ct)))); LS.set("kbak", b); } catch (e) { throw new Error("このパスキーでは開けません"); }
+  if (Sig.hex(Sig.pubkey(Sig.unhex(sk))) !== pk) throw new Error("かぎが合いません");
+  LS.set("sk", sk); LS.set("kbakAt", now()); return true;
 }
 
 // ---------- 書き込む ----------
@@ -743,7 +819,8 @@ function dial(i, url, fails) {
   ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
-    if (d[0] === "EVENT" && d[2]) { if (d[1] === "all" || d[1] === "pg") { ws.pg.got++; ws.pg.min = Math.min(ws.pg.min, d[2].created_at || ws.pg.min); } await take(d[2]); later(); }
+    if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
+    else if (d[0] === "EVENT" && d[2]) { if (d[1] === "all" || d[1] === "pg") { ws.pg.got++; ws.pg.min = Math.min(ws.pg.min, d[2].created_at || ws.pg.min); } await take(d[2]); later(); }
     else if (d[0] === "EOSE" && (d[1] === "all" || d[1] === "pg")) { if (d[1] === "pg") ws.send(JSON.stringify(["CLOSE", "pg"])); if (ws.pg.got >= 400 && ws.pg.n < 20) { ws.pg.n++; ws.pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: ws.pg.min - 1, limit: 500}])); } }
     else if (d[0] === "OK" && d[2] === true) { const n = S.out.length; S.out = S.out.filter(e => e.id !== d[1]); if (S.out.length !== n) { LS.set("out", S.out); showNet(); } }
   };
@@ -775,7 +852,7 @@ function openInfo(first) {
     ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。最後まで行くと出る <b>⇢</b> で、ほかのテープをあとに<b>つなぐ</b>こともできます")}
     ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
     <p><b>元をたどる</b>：声の頭の丸（録った人のしるし）を押すと、その声が録られたテープへ。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
-    <p>右上の<b>名前</b>で、あなたの名前と色をきめられます（なくてもよい）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
+    <p>右上の<b>名前</b>で、アイコンの写真と名前をきめられます（なくてもよい）。<b>パスキーで守る</b>と、ほかのブラウザ・機種でも同じあなたで使えます（前に使っていた人は、そこの「パスキーで戻る」）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -843,7 +920,8 @@ document.addEventListener("click", async e => {
   else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: endOf(liveLs()) + GAP, join: b.dataset.id}; drawTape(); drawRec(); }
   else if (a === "me") openWho(ME);
   else if (a === "who") openWho(b.dataset.pk);
-  else if (a === "hue") { $("sheet").dataset.hue = b.dataset.h; document.querySelectorAll(".swc").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); }); }
+  else if (a === "pksave") { b.disabled = true; try { await passkeySave(); toast("✓ パスキーで守りました。ほかのブラウザでは「パスキーで戻る」"); openWho(ME); } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "守れませんでした")); } finally { b.disabled = false; } }
+  else if (a === "pkrestore") { b.disabled = true; try { const r = await passkeyRestore(); if (r === false) toast("✓ もう、そのあなたです"); else { toast("✓ 前のあなたに戻りました"); setTimeout(() => location.reload(), 600); } } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "戻せませんでした")); } finally { b.disabled = false; } }
   else if (a === "saveme") { b.disabled = true; try { await saveMe(); } finally { b.disabled = false; } }
 });
 document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value; });
@@ -859,7 +937,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
   retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", mute: "この声を止める・鳴らす（自分の画面だけ。止めたまま録ると、この声を外した新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
-  close: "もどる", up: "前のテープ", info: "しくみ", src: "この声が録られたテープへ（声の元をたどる）", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "自分の名前と色", who: "この人の声が入ったテープ", saveme: "名前と色をきめる"};
+  close: "もどる", up: "前のテープ", info: "しくみ", src: "この声が録られたテープへ（声の元をたどる）", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "この人の声が入ったテープ", saveme: "アイコンと名前をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
   const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px"; d.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; setTimeout(() => d.remove(), 3200); }
@@ -874,6 +952,7 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
   await idb(); for (const ev of await loadAll()) await take(ev, true);
   for (const ev of S.out) await take(ev, true);
   draw(); showNet(); connect();
+  { const b = LS.get("kbak", null); if (b && now() - LS.get("kbakAt", 0) > 7 * 86400) { LS.set("kbakAt", now()); put(SK, KB, JSON.stringify(b), []); } }   // 無料の中継は古いものを消すことがあるので、ときどき置き直す
   if (!S.seen) openInfo(true);
   else { const h = location.hash.slice(1); if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
 })();
