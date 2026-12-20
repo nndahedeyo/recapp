@@ -136,11 +136,16 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("ひと言は、その声の横棒に出る（文字のまま。画面の部品にはならない）", await H(B, l => { const it = window.__recapp.items.get(l), ln = document.querySelector(`#lanes [data-id="${l}"]`); window.__recapp.draw(); return /^ハモってみた <img/.test(it.w) && ln.textContent === it.w && !document.querySelector("#lanes img,#list img") && !window.__x; }, lb));
   check("送ると、元のテープ＋自分の声の、新しいテープが開く（声2本・0秒目から）", await H(B, ([l, a]) => { const h = window.__recapp, it = h.items.get(l); return it.on === a && it.snd.o < 300 && h.audioOf(it).length === 2 && document.querySelectorAll("#lanes .ln").length === 2; }, [lb, a1]));
   check("テープの名前＝はじめの声のひと言（あとの声のテープでも、上と一覧に出る）", await H(B, ([l, w]) => document.querySelector(".tt").textContent === w && (window.__recapp.draw(), document.querySelector(`#list [data-open="${l}"] .w1`).textContent === w), [lb, "夏の曲"]));
+  check("声の頭に、録った人のしるし。このテープで録った声のしるしは押せない", await H(B, ([l, a]) => !!document.querySelector(`#lanes .av[data-act="src"][data-id="${a}"]`) && !document.querySelector(`#lanes [data-act="src"][data-id="${l}"]`) && document.querySelectorAll("#lanes .av").length === 2, [lb, a1]));
+  await B.click(`#lanes .av[data-id="${a1}"]`);
+  check("しるしを押すと、その声が録られたテープへ（元をたどる）", await H(B, a => document.getElementById("sheet").dataset.view === a, a1));
+  await H(B, l => location.hash = l, lb); await until(() => H(B, l => document.getElementById("sheet").dataset.view === l, lb));
   check("名前を決めていない人は「名なし」と出る（声の人の一覧）", /名なし/.test(await H(B, () => document.getElementById("ppl").textContent)));
   check("一覧には、いちばん新しいテープだけ（元のテープは中に入っている）", await H(B, ([l, a]) => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${l}"]`) && !document.querySelector(`#list [data-open="${a}"]`); }, [lb, a1]));
   check("↑ で元のテープにもどれ、元のテープには ↳ で新しいテープが出る", await (async () => { await B.click('[data-act="up"]'); return H(B, ([l, a]) => document.getElementById("sheet").dataset.view === a && !!document.querySelector(`.kids [data-open="${l}"]`), [lb, a1]); })());
   check("画面のどこにも、録音のことば・チャットのことば（重ねる・書き出す・トラック・ミキサー・返信・つなげる・まとめる）がない", !WORDS.test(await words(B)));
   await until(() => H(B, v => window.__recapp.items.has(v), v1)); await H(B, v => location.hash = v, v1); await until(() => H(B, v => document.getElementById("sheet").dataset.view === v, v1));
+  check("しるしは、名前の1文字目", await until(() => H(B, () => (document.querySelector("#lanes .av") || {}).textContent === "あ")));
   check("ほかの人の名前と色が、声の横棒と人の一覧に出る", await until(() => H(B, () => /^あお<b>/.test(document.querySelector("#lanes .ln b") ? document.querySelector("#lanes .ln b").textContent : "") && /あお/.test(document.getElementById("ppl").textContent))));
   await B.click('#ppl [data-act="who"]');
   check("名前を押すと、その人の声が入ったテープの一覧", await H(B, v => /この人の声が入ったテープ/.test(document.getElementById("sheet").textContent) && !!document.querySelector(`#sheet [data-open="${v}"]`) && !document.getElementById("mn"), v1));
@@ -197,6 +202,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const k = await send(A);
   const fl = await H(A, k => { const h = window.__recapp, it = h.items.get(k); return {flat: !!it.flat, n: h.audioOf(it).length}; }, k);
   check("前の声が8本以上なら、裏で1本にしてから送る（聞くときは2本だけ取る）", fl.flat && fl.n === 2, JSON.stringify(fl));
+  check("1本にした声は「それまでの声」と出て、しるしを押すと1本にする前のテープへ", await H(A, d => /それまでの声/.test(document.getElementById("lanes").textContent) && !!document.querySelector(`#lanes .av[data-act="src"][data-id="${d}"]`), deep));
   // 9) すり替え・にせの記録・前の日付・前の版の記録は入れない
   const E = await dev("E"); await until(() => H(E, l => window.__recapp.items.has(l), lb));
   swap.add(sx); await H(E, l => location.hash = l, lb); await until(() => H(E, l => document.getElementById("sheet").dataset.view === l, lb)); await H(E, () => window.__lastPlay = null); await E.click('#tp [data-act="play"]');

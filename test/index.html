@@ -132,7 +132,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 #lanes{position:relative;display:grid;gap:4px;min-height:30px}
 .row1{position:relative;height:26px}
 .ln{position:absolute;top:0;bottom:0;border:0;border-radius:6px;padding:0 6px;cursor:pointer;min-width:4px;overflow:hidden;text-align:left}
-.ln span{display:block;color:#fff;font-size:11.5px;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.35);pointer-events:none}
+.ln span{padding-left:22px;display:block;color:#fff;font-size:11.5px;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.35);pointer-events:none}
 .w1{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tp{flex-wrap:wrap}
 .tt{margin:2px 2px 0;font-size:18px;line-height:1.35;display:flex;align-items:center;gap:8px;text-wrap:balance}
@@ -145,6 +145,8 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .mebtn{border:1px solid var(--line);background:var(--card);border-radius:999px;height:40px;padding:0 12px;font:inherit;font-size:14px;color:var(--ink);display:inline-flex;align-items:center;max-width:40vw}
 .mebtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ln b{font-weight:700}
+.av{position:absolute;top:2px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;padding:0;font:700 11px/18px system-ui,sans-serif;color:#fff;text-align:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);overflow:hidden;z-index:1}
+.av.here{cursor:default;box-shadow:none}
 .ln.jn{opacity:.55;pointer-events:none;outline:2px dashed var(--rec);outline-offset:-2px}
 .mef{display:grid;gap:10px}
 .sw{display:flex;flex-wrap:wrap;gap:8px}
@@ -292,9 +294,9 @@ function audioOf(it) {   // このテープの声（元のテープの声＋つ�
     const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : parentOf(x), n++) st.push(x);
     for (let i = st.length - 1; i >= 0; i--) {
       const x = st[i], p = parentOf(x), jt = !x.flat && joinOf(x);
-      const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: ""}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
+      const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
       const jl = jt && !BUSY.has(jt.id) ? audioOf(jt).map(a => ({...a, o: a.o + x.jo})) : [];
-      AU.set(x.id, [...base, ...jl, ...(x.snd ? [{snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w}] : [])]);
+      AU.set(x.id, [...base, ...jl, ...(x.snd ? [{snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
     }
   } finally { BUSY.delete(it.id); }
   return AU.get(it.id) || [];
@@ -615,9 +617,13 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd, jl = joinLs();
   const D = Math.max(1, endOf(ls), d ? draft.P + d.d : 0, endOf(jl), recState ? PH + 5 : 0);
   const pos = a => `left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%`;
-  const lab = a => { const n = a.pk ? nameOf(a.pk) : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
-  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>`);
-  for (const a of jl) rows.push(`<span class="ln jn" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</span>`);   // つなぐテープ（まだ送っていない）
+  const lab = a => { const n = a.fl ? "それまでの声" : a.pk ? nameOf(a.pk) : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
+  // 声の頭に、録った人のしるし（名前の1文字目と色）。押すと、その声が録られたテープへ（1本にした声は、1本にする前のテープへ）
+  const av = (a, go) => { const here = !a.src || (CUR && a.src === CUR.id), t = a.fl ? "…" : esc([...(nameOf(a.pk) || "？")][0]);
+    const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px));background:${tint(a.pk)}`;
+    return go && !here ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="この声が録られたテープへ" style="${st}">${t}</button>` : `<span class="av here" aria-hidden="true" style="${st}">${t}</span>`; };
+  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>${av(a, true)}`);
+  for (const a of jl) rows.push(`<span class="ln jn" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</span>${av(a, false)}`);   // つなぐテープ（まだ送っていない）
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
@@ -641,7 +647,7 @@ let HINT = ""; function hint() {   // いま何をすればいいかを、ひと
     : PICK ? "このあとにつなぐテープを、下から選んでください"
     : !CUR ? "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"
     : atEnd() ? "<b>●</b> で、このあとに<b>続き</b>を録る。<b>⇢</b> で、ほかのテープをこのあとに<b>つなぐ</b>"
-    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります</small>`;
+    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。声の頭の丸を押すと、その声が録られたテープへ</small>`;
   if (h !== HINT) { HINT = h; el.innerHTML = h; }
   const tp = $("tp"); if (tp && !R && !hasDraft() && !!tp.querySelector('[data-act="join"]') !== atEnd()) drawRec();   // 最後に来たら ⇢ を出す
 }
@@ -768,6 +774,7 @@ function openInfo(first) {
     ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
     ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。最後まで行くと出る <b>⇢</b> で、ほかのテープをあとに<b>つなぐ</b>こともできます")}
     ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
+    <p><b>元をたどる</b>：声の頭の丸（録った人のしるし）を押すと、その声が録られたテープへ。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
     <p>右上の<b>名前</b>で、あなたの名前と色をきめられます（なくてもよい）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
@@ -826,6 +833,7 @@ document.addEventListener("click", async e => {
   else if (a === "recstop") await recStop();
   else if (a === "retake") { stopAll(); if (draft) PH = draft.join ? endOf(liveLs()) : draft.P; draft = null; drawTape(); drawRec(); }
   else if (a === "post") { b.disabled = true; try { await post(); } finally { b.disabled = false; } }
+  else if (a === "src") { if (!recState && !hasDraft()) openView(b.dataset.id); }
   else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); if (PLAY) { const v = PH; stopAll(); playFrom(v); } }
   else if (a === "share") share(id);
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
@@ -851,7 +859,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
   retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", mute: "この声を止める・鳴らす（自分の画面だけ。止めたまま録ると、この声を外した新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
-  close: "もどる", up: "前のテープ", info: "しくみ", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "自分の名前と色", who: "この人の声が入ったテープ", saveme: "名前と色をきめる"};
+  close: "もどる", up: "前のテープ", info: "しくみ", src: "この声が録られたテープへ（声の元をたどる）", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "自分の名前と色", who: "この人の声が入ったテープ", saveme: "名前と色をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
   const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px"; d.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; setTimeout(() => d.remove(), 3200); }
