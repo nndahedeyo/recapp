@@ -110,7 +110,11 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const r = await H(B, () => { const d = window.__recapp.draft().snd, T = window.__lastTake; return {how: T.how, on: __onset(d.pcm, d.sr), cut: __db(T.raw, d.sr, 2.0, 3.0) - __db(d.pcm, d.sr, 2.0, 3.0)}; });
   check("はじめから録ると、ずれを自動で合わせ（1ms 以内）、流れた曲を自動で差し引く（10dB 以上）", r.how === "聞こえた音" && Math.abs(r.on - .25) <= .001 && r.cut >= 10, JSON.stringify(r));
   check("録っている声は、赤い横棒で、いまの位置から出る", await H(B, () => !!document.querySelector("#lanes .ln.me")));
+  check("録り終えると、ひと言の欄が出る（なくてもよい）", await H(B, () => { const i = document.getElementById("dw"); return !!i && i.value === "" && /なくてもよい/.test(i.placeholder); }));
+  await B.fill("#dw", "ハモってみた <img src=x onerror=window.__x=1>"); await B.click('#tp [data-act="play"]'); await sleep(300); await B.click('#tp [data-act="stop"]');
+  check("聞きなおしても、書いたひと言は消えない", await H(B, () => /ハモってみた/.test(document.getElementById("dw").value)));
   const lb = await send(B);
+  check("ひと言は、その声の横棒と一覧に出る（文字のまま。画面の部品にはならない）", await H(B, l => { const it = window.__recapp.items.get(l), ln = document.querySelector(`#lanes [data-id="${l}"]`); window.__recapp.draw(); return /^ハモってみた <img/.test(it.w) && ln.textContent === it.w && !document.querySelector("#lanes img,#list img") && !window.__x && document.querySelector(`#list [data-open="${l}"] .w1`).textContent === it.w; }, lb));
   check("送ると、元のテープ＋自分の声の、新しいテープが開く（声2本・0秒目から）", await H(B, ([l, a]) => { const h = window.__recapp, it = h.items.get(l); return it.on === a && it.snd.o < 300 && h.audioOf(it).length === 2 && document.querySelectorAll("#lanes .ln").length === 2; }, [lb, a1]));
   check("一覧には、いちばん新しいテープだけ（元のテープは中に入っている）", await H(B, ([l, a]) => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${l}"]`) && !document.querySelector(`#list [data-open="${a}"]`); }, [lb, a1]));
   check("↑ で元のテープにもどれ、元のテープには ↳ で新しいテープが出る", await (async () => { await B.click('[data-act="up"]'); return H(B, ([l, a]) => document.getElementById("sheet").dataset.view === a && !!document.querySelector(`.kids [data-open="${l}"]`), [lb, a1]); })());
@@ -158,6 +162,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("書きかえた記録は入れない", await H(E, async snd => { const ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, snd})}, Sig.newKey()); ev.content = JSON.stringify({v: 6, snd: {...snd, d: 9}}); return window.__take(ev); }, snd) === false);
   check("元のテープより前の日付のものは、つながりとみなさない", await H(E, async ([a, snd]) => { const ev = await Sig.signEvent({kind: 4160, created_at: 1000, tags: [["t", "recapp-test"], ["e", a]], content: JSON.stringify({v: 6, on: a, snd})}, Sig.newKey()); await window.__take(ev); return !window.__recapp.kidsOf(a).some(k => k.id === ev.id); }, [a1, snd]));
   check("声のない記録・前の版の記録（文・♡）は入れない", await H(E, async snd => { const s = async c => window.__take(await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify(c)}, Sig.newKey())); return !(await s({v: 6})) && !(await s({v: 5, t: "txt", word: "文"})) && !(await s({v: 5, t: "snd", snd})); }, snd));
+  check("長すぎるひと言は60字まで、見えない文字は取りのぞく", await H(E, async snd => { const ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, snd, w: "\u202eあ".repeat(100)})}, Sig.newKey()); await window.__take(ev); const w = window.__recapp.items.get(ev.id).w; return w.length === 60 && !/\u202e/.test(w); }, snd));
   swap.clear();
   // 10) 試しのテープ（止まったら続きから・二重に入れない）
   const F = await dev("F"); await H(F, () => { localStorage.setItem("recapp-test.seed5", "1"); localStorage.setItem("recapp-test.seedp", "[\"x\",\"y\"]"); });
@@ -165,7 +170,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   FAIL.on = true; FAIL.after = 4; await F.click('[data-act="seed"]');
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
-  check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2); }, nf), 25000));
+  check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2) && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);

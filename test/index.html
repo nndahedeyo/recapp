@@ -129,7 +129,11 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 #ph{width:100%;accent-color:var(--rec);margin:0}
 #lanes{position:relative;display:grid;gap:4px;min-height:30px}
 .row1{position:relative;height:26px}
-.ln{position:absolute;top:0;bottom:0;border:0;border-radius:6px;padding:0;cursor:pointer;min-width:4px}
+.ln{position:absolute;top:0;bottom:0;border:0;border-radius:6px;padding:0 6px;cursor:pointer;min-width:4px;overflow:hidden;text-align:left}
+.ln span{display:block;color:#fff;font-size:11.5px;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.35);pointer-events:none}
+.w1{font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp{flex-wrap:wrap}
+.dw{flex:1 0 100%;font:inherit;font-size:15px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 .ln.off{opacity:.2}
 .ln.me{background:var(--rec);opacity:.9;pointer-events:none}
 .head{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);transform:translateX(-1px);pointer-events:none}
@@ -161,7 +165,7 @@ const NS = "recapp-test";                        // テスト版の目印（本�
 const KM = 4160;                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.primal.net", "https://blossom.nostr.build"];   // 置き場（はじめの1つに置き、もう1つへ写す）
-const WMAX = 300, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
+const WMAX = 60, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
@@ -208,7 +212,7 @@ function keep(ev) { if (!db) return; try { db.transaction("ev", "readwrite").obj
 function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { const r = db.transaction("ev").objectStore("ev").getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); } catch (e) { ok([]); } }); }
 
 // ---------- 記録を読む ----------
-// テープ：{v:6, snd:{u,x,m,d,t,o:何ms目から鳴るか}, on:録った元のテープ, off:[止めて録った声], flat:{u,x,m,d}（前の声を1本にしたもの）}
+// テープ：{v:6, snd:{u,x,m,d,t,o:何ms目から鳴るか}, w:ひと言, on:録った元のテープ, off:[止めて録った声], flat:{u,x,m,d}（前の声を1本にしたもの）}
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き（返信）」になる
 const items = new Map(), seen = new Set();
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
@@ -224,7 +228,8 @@ function parseThing(ev) {
   const on = HEX.test(String(o.on || "")) && o.on !== ev.id ? o.on : "";
   const flat = on && o.flat ? blobRef(o.flat, true) : null; if (on && o.flat && !flat) return null;
   const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && HEX.test(x)))].slice(0, 40) : [];
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat};
+  const w = String(o.w || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, WMAX);   // ひと言（なくてもよい）
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, w};
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id)) return false;
@@ -253,7 +258,7 @@ function audioOf(it) {   // このテープの声（元のテープの声＋録�
   for (let i = st.length - 1; i >= 0; i--) {
     const x = st[i], p = parentOf(x);
     const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: ""}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
-    AU.set(x.id, [...base, {snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk}]);
+    AU.set(x.id, [...base, {snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w}]);
   }
   return AU.get(it.id) || [];
 }
@@ -272,7 +277,7 @@ let dirty = true, Q = "", LIMIT = 300, WANT = "";
 function rowHTML(it) {
   const ls = audioOf(it), k = kidsOf(it.id).length, voices = new Set(ls.map(a => a.pk).filter(Boolean)).size;
   return `<button class="row${S.hide[it.id] ? " hid" : ""}" data-open="${it.id}"><span class="lane">${lanesSVG(ls)}</span>
-    <span style="min-width:0"><div class="m"><span>${timeOf(it.at)}</span><span>${secOf(endOf(ls))}</span><span aria-label="声の数">🎙 ${voices}</span>${k ? `<span aria-label="ここから生まれたテープ">↳ ${k}</span>` : ""}</div></span></button>`;
+    <span style="min-width:0">${it.w ? `<div class="w1">${esc(it.w)}</div>` : ""}<div class="m"><span>${timeOf(it.at)}</span><span>${secOf(endOf(ls))}</span><span aria-label="声の数">🎙 ${voices}</span>${k ? `<span aria-label="ここから生まれたテープ">↳ ${k}</span>` : ""}</div></span></button>`;
 }
 function draw() {
   if (!dirty) return; dirty = false; index();
@@ -559,7 +564,7 @@ function openView(id) {
 function drawTape() {   // 声の横棒。押すと、その声を止める・鳴らす（自分の画面だけ）
   const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd;
   const D = Math.max(1, endOf(ls), d ? draft.P + d.d : 0, recState ? PH + 5 : 0);
-  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%;background:${a.pk ? `hsl(${hue(a.pk)} 45% 55%)` : "var(--sub)"}"></button>`);
+  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%;background:${a.pk ? `hsl(${hue(a.pk)} 45% 55%)` : "var(--sub)"}">${a.w ? `<span>${esc(a.w)}</span>` : ""}</button>`);
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("") + `<i class="head" id="head" style="left:${(PH / D * 100).toFixed(2)}%"></i>`;
@@ -573,7 +578,7 @@ function drawRec() {   // 下のボタン：いつも ▶ と ●。録ったあ
   const el = $("tp"); if (!el) return; const R = recState, d = draft && draft.snd;
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${ib("recstop", "stop", "止める", "", "huge rec")}`;
-  else if (d) el.innerHTML = `${ib("retake", "retake", "録りなおす", "", "big")}${ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big")}${ib("post", "send", "送る", "", "huge go")}`;
+  else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${ib("retake", "retake", "録りなおす", "", "big")}${ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big")}${ib("post", "send", "送る", "", "huge go")}`;
   else el.innerHTML = `${ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big")}${ib("rec", "rec", "ここから録る", "", "huge rec")}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
@@ -601,6 +606,7 @@ async function post() {   // ✓ 送る：元のテープ＋この声の、新�
   try {
     const pk = t.pcm ? await packTake(t) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK);
     o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type};
+    const w = String(draft.w || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
   } catch (e) { return toast("⚠ もう一度どうぞ"); }
   const ev = await put(SK, KM, JSON.stringify(o), par ? [["e", par.id]] : []);
@@ -656,7 +662,7 @@ function openInfo(first) {
     <h2 style="margin:0">recapp</h2>
     <p>声のテープです。できることは <b>●（録る）</b> だけ。登録も運営もありません。</p>
     ${LEG("rec", "テープの<b>いまの位置から</b>、聞こえている声を流しながら録ります。声の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返信・ラジオのリレー）になります")}
-    ${LEG("send", "録った声は、元のテープ＋その声の<b>新しいテープ</b>になります。元のテープもそのまま残ります")}
+    ${LEG("send", "録った声は、元のテープ＋その声の<b>新しいテープ</b>になります。元のテープもそのまま残ります。送る前に<b>ひと言</b>つけられます（なくてもよい）")}
     ${LEG("♪", "テープの横棒が、ひとりひとりの声。押すとその声を止めて聞けます。止めたまま ● を押すと、その声を外して録れます")}
     ${LEG("play", "聞く（いまの位置から）。上の細い棒で、位置を動かせます")}
     <p>ずれ合わせ・流れた声の差し引き・静かなところの雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫です。どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
@@ -682,13 +688,13 @@ async function seedDemo() {
   const MEL = [523, 587, 659, 784, 659, 587, 523, 0, 659, 784, 880, 784, 659, 587, 523, 0];
   try {
     // 曲：はじめの人 → いっしょに（ベース・リズム）→ 最後のあとに続き。べつの人は、同じはじめのテープに口笛（枝分かれ）
-    const a = await put1(0, t0, {snd: await up(0, await tone(MEL, 8, "triangle"), {d: 8})});
-    const b = await put1(1, t0 + h, {on: a, snd: await up(1, await tone([131, 0, 131, 0, 165, 0, 165, 0, 175, 0, 175, 0, 196, 0, 196, 0], 8, "sine"), {d: 8, o: 0})});
-    const c = await put1(2, t0 + h * 2, {on: b, snd: await up(2, await tone(Array.from({length: 32}, (_, i) => i % 2 ? 0 : 1800), 8, "square"), {d: 8, o: 0})});
-    await put1(3, t0 + h * 3, {on: c, snd: await up(3, await tone([392, 440, 494, 523, 494, 440, 392, 0], 6, "triangle"), {d: 6, o: 8300})});
-    await put1(4, t0 + h * 4, {on: a, snd: await up(4, await tone([1047, 0, 1175, 0, 1319, 0, 1568, 0], 8, "sine"), {d: 8, o: 0})});
+    const a = await put1(0, t0, {w: "夏の曲。いっしょにどうぞ", snd: await up(0, await tone(MEL, 8, "triangle"), {d: 8})});
+    const b = await put1(1, t0 + h, {w: "ベース", on: a, snd: await up(1, await tone([131, 0, 131, 0, 165, 0, 165, 0, 175, 0, 175, 0, 196, 0, 196, 0], 8, "sine"), {d: 8, o: 0})});
+    const c = await put1(2, t0 + h * 2, {w: "リズム", on: b, snd: await up(2, await tone(Array.from({length: 32}, (_, i) => i % 2 ? 0 : 1800), 8, "square"), {d: 8, o: 0})});
+    await put1(3, t0 + h * 3, {w: "2番", on: c, snd: await up(3, await tone([392, 440, 494, 523, 494, 440, 392, 0], 6, "triangle"), {d: 6, o: 8300})});
+    await put1(4, t0 + h * 4, {w: "口笛で", on: a, snd: await up(4, await tone([1047, 0, 1175, 0, 1319, 0, 1568, 0], 8, "sine"), {d: 8, o: 0})});
     // ラジオのリレー：前の人が話し終えてから、次の人
-    const r0 = await put1(5, t0 + 86400, {snd: await up(5, await tone([294, 330, 294, 262], 4, "sine"), {d: 4})});
+    const r0 = await put1(5, t0 + 86400, {w: "深夜ラジオ。続きをどうぞ", snd: await up(5, await tone([294, 330, 294, 262], 4, "sine"), {d: 4})});
     const r1 = await put1(6, t0 + 86400 + h, {on: r0, snd: await up(6, await tone([392, 440, 392, 349], 4, "sine"), {d: 4, o: 4300})});
     const r2 = await put1(7, t0 + 86400 + h * 2, {on: r1, snd: await up(7, await tone([523, 494, 440, 392], 4, "sine"), {d: 4, o: 8600})});
     await put1(5, t0 + 86400 + h * 3, {on: r2, snd: await up(5, await tone([262, 294, 330, 262], 4, "sine"), {d: 4, o: 12900})});
@@ -719,7 +725,7 @@ document.addEventListener("click", async e => {
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
 });
-document.addEventListener("input", e => { if (e.target.id === "ph" && !recState) { const v = +e.target.value; if (PLAY) { stopAll(); setPH(v); playFrom(v); } else { setPH(v); drawRec(); } } });
+document.addEventListener("input", e => { if (e.target.id === "dw" && draft) { draft.w = e.target.value; return; } if (e.target.id === "ph" && !recState) { const v = +e.target.value; if (PLAY) { stopAll(); setPH(v); playFrom(v); } else { setPH(v); drawRec(); } } });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (HEX.test(h) && $("sheet").dataset.view !== h) { if (items.has(h)) openView(h); else WANT = h; } });
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
