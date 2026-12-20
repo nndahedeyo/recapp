@@ -139,9 +139,14 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .nt{color:var(--sub);font-weight:400}
 .ppl{display:flex;flex-wrap:wrap;gap:6px}
 .pp{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;color:var(--ink);display:inline-flex;align-items:center}
-.who{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px 10px}
+.who{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0}
 .nm{display:inline-flex;align-items:center;white-space:nowrap}
-.mebtn{border:1px solid var(--line);background:var(--card);border-radius:999px;height:40px;padding:0 12px;font:inherit;font-size:14px;color:var(--ink);display:inline-flex;align-items:center;max-width:40vw}
+.fb{border:0;background:none;padding:0;cursor:pointer;display:inline-flex}
+.fb .fc,.fc.mid{width:30px;height:30px;font-size:13px;margin:0}
+.ppl{gap:4px}
+.more1{font-size:12px;color:var(--sub);align-self:center;margin-left:2px}
+.who .fc{margin-right:-4px;border:2px solid var(--card);width:22px;height:22px}
+.mebtn{border:0;background:none;border-radius:999px;height:40px;padding:0;font:inherit;font-size:14px;color:var(--ink);display:inline-flex;align-items:center;max-width:40vw}
 .mebtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ln b{font-weight:700}
 .av{position:absolute;top:2px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;padding:0;background:none;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);overflow:hidden;z-index:1;display:flex}
@@ -315,7 +320,7 @@ function lanesSVG(ls, W = 120, H = 40) {   // 声を横棒で（小さな絵）
   const D = Math.max(1, endOf(ls)), n = Math.min(ls.length, 8), h = Math.max(3, Math.floor((H - 2) / Math.max(n, 1)) - 1), show = ls.slice(-n);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${show.map((a, i) => `<rect x="${(a.o / 1000 / D * W).toFixed(1)}" y="${1 + i * (h + 1)}" width="${Math.max(2, a.snd.d / D * W).toFixed(1)}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${a.pk ? tint(a.pk) : "var(--line)"}"/>`).join("")}</svg>`;
 }
-function namesOf(pks, n = 3) { const s = pks.slice(0, n).map(pk => `<span class="nm">${dotOf(pk)}${esc(nameOf(pk) || "名なし")}</span>`).join(""); return pks.length > n ? `${s} ほか${pks.length - n}人` : s; }
+function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).join(""); return pks.length > n ? `${s}<span class="more1">+${pks.length - n}</span>` : s; }
 
 // ---------- 一覧 ----------
 let dirty = true, Q = "", LIMIT = 300, WANT = "";
@@ -333,7 +338,7 @@ function draw() {
   $("list").style.border = n ? "" : "0"; $("list").style.background = n ? "" : "none";
   document.querySelector("body>.fab").hidden = !n;
 }
-function drawMe() { const b = $("me"); if (!b) return; const me = ME, n = nameOf(me); b.innerHTML = `${dotOf(me)}<span>${n ? esc(n) : "名前"}</span>`; }
+function drawMe() { const b = $("me"); if (!b) return; const me = ME, n = nameOf(me); b.innerHTML = face(me, "fc mid"); }
 
 // ---------- 音：重ねて流す・重ねて録る ----------
 let AC = null; const bufs = new Map(), pend = new Map(); let bsz = 0, playing = [], recState = null, nowMix = null;
@@ -598,6 +603,7 @@ const GAP = .3;   // つなぐときの間（秒）
 const joinLs = () => { const jt = draft && draft.join && items.get(draft.join); return jt ? audioOf(jt).map(a => ({...a, o: a.o + Math.round(draft.P * 1000)})) : []; };
 const hasDraft = () => !!(draft && (draft.snd || draft.join));
 function openView(id) {
+  $("sheet").dataset.back = "";
   const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; CUR = it; PH = 0;
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
@@ -619,17 +625,17 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd, jl = joinLs();
   const D = Math.max(1, endOf(ls), d ? draft.P + d.d : 0, endOf(jl), recState ? PH + 5 : 0);
   const pos = a => `left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%`;
-  const lab = a => { const n = a.fl ? "それまでの声" : a.pk ? nameOf(a.pk) : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
-  // 声の頭に、録った人のしるし（名前の1文字目と色）。押すと、その声が録られたテープへ（1本にした声は、1本にする前のテープへ）
-  const av = (a, go) => { const here = !a.src || (CUR && a.src === CUR.id), t = a.fl ? `<i class="fc" style="background:var(--sub)">…</i>` : face(a.pk);
-    const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px))`;
-    return go && !here ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="この声が録られたテープへ" style="${st}">${t}</button>` : `<span class="av here" aria-hidden="true" style="${st}">${t}</span>`; };
+  const lab = a => { const n = a.fl ? "それまでの声" : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
+  // 声の頭に、録った人のアイコン。押すとその人のプロフィール（この声が録られたテープがいちばん上）。1本にした声は、押すと1本にする前のテープへ
+  const av = (a, go) => { const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px))`;
+    if (a.fl) return go && a.src ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="1本にする前のテープへ" style="${st}"><i class="fc" style="background:var(--sub)">…</i></button>` : `<span class="av here" aria-hidden="true" style="${st}"><i class="fc" style="background:var(--sub)">…</i></span>`;
+    return go ? `<button class="av" data-act="who" data-pk="${a.pk}" data-src="${a.src}" aria-label="${esc(nameLabel(a.pk))}" style="${st}">${face(a.pk)}</button>` : `<span class="av here" aria-hidden="true" style="${st}">${face(a.pk)}</span>`; };
   const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>${av(a, true)}`);
   for (const a of jl) rows.push(`<span class="ln jn" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</span>${av(a, false)}`);   // つなぐテープ（まだ送っていない）
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
-  const pks = peopleOf([...ls, ...jl]); $("ppl").innerHTML = pks.slice(0, 12).map(pk => `<button class="pp" data-act="who" data-pk="${pk}" aria-label="この人のテープ">${dotOf(pk)}${esc(nameOf(pk) || "名なし")}</button>`).join("") + (pks.length > 12 ? `<span class="pp">ほか${pks.length - 12}人</span>` : "");
+  const pks = peopleOf([...ls, ...jl]); $("ppl").innerHTML = pks.slice(0, 16).map(pk => whoBtn(pk, "fc mid")).join("") + (pks.length > 16 ? `<span class="more1">+${pks.length - 16}</span>` : "");
   el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
 }
 function setPH(v) {
@@ -649,7 +655,7 @@ let HINT = ""; function hint() {   // いま何をすればいいかを、ひと
     : PICK ? "このあとにつなぐテープを、下から選んでください"
     : !CUR ? "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"
     : atEnd() ? "<b>●</b> で、このあとに<b>続き</b>を録る。<b>⇢</b> で、ほかのテープをこのあとに<b>つなぐ</b>"
-    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。声の頭の丸を押すと、その声が録られたテープへ</small>`;
+    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。声の頭のアイコンを押すと、その人のプロフィール</small>`;
   if (h !== HINT) { HINT = h; el.innerHTML = h; }
   const tp = $("tp"); if (tp && !R && !hasDraft() && !!tp.querySelector('[data-act="join"]') !== atEnd()) drawRec();   // 最後に来たら ⇢ を出す
 }
@@ -717,6 +723,8 @@ async function loadFace(ref) {
   FACE.set(ref.x, URL.createObjectURL(new Blob([ab], {type: "image/webp"}))); dirty = true; draw(); redrawOpen(); const t = document.querySelector("#sheet .tt [data-pk]"); if (t) t.outerHTML = face(t.dataset.pk, "fc big");
 }
 const dotOf = pk => face(pk);
+const nameLabel = pk => `${nameOf(pk) || "名なし"}のプロフィール`;
+const whoBtn = (pk, cls = "fc", extra = "") => `<button class="fb" data-act="who" data-pk="${pk}" ${extra} aria-label="${esc(nameLabel(pk))}">${face(pk, cls)}</button>`;   // 人はいつもアイコンで。押すとその人のプロフィール
 let PIC = null;   // 選んだ写真（まだ送っていない）{blob, url, c}
 async function squarePic(file) {   // 写真を真ん中で正方形に切り、256px にする。描きなおすので、撮った場所などの情報は消える
   const bm = await createImageBitmap(file), s = Math.min(bm.width, bm.height), cv = document.createElement("canvas"); cv.width = cv.height = 256;
@@ -730,11 +738,13 @@ async function squarePic(file) {   // 写真を真ん中で正方形に切り、
   if (!blob || blob.size > FMAX) throw new Error("写真を小さくできませんでした");
   return {blob, url: URL.createObjectURL(blob), c};
 }
-function openWho(pk) {
-  stopAll(); if (recState) return; const mine = pk === ME, w = WHO.get(pk) || {};
+function openWho(pk, src = "") {
+  stopAll(); if (recState) return; const mine = pk === ME, w = WHO.get(pk) || {}, back = CUR ? CUR.id : "";
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false; CUR = null; draft = null; PIC = null;
-  const list = [...items.values()].filter(it => it.pk === pk).sort((a, b) => b.at - a.at).slice(0, 300), kb = LS.get("kbak", null);
-  sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "この人のテープ"}">
+  const all = [...items.values()].filter(it => it.pk === pk).sort((a, b) => b.at - a.at), top = src && items.get(src) && items.get(src).pk === pk ? items.get(src) : null;
+  const list = all.filter(it => it !== top).slice(0, 300), kb = LS.get("kbak", null);
+  sh.dataset.back = back;
+  sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "プロフィール"}">
     <div class="bar">${ib("close", "back", "もどる")}</div>
     ${mine ? `<div class="mef">
       <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
@@ -747,8 +757,9 @@ function openWho(pk) {
       <button class="btn" data-act="pkrestore">パスキーで戻る（前に使っていたあなたに）</button>
       <p class="hint" style="font-size:12px">戻ると、このブラウザはパスキーのあなたになります。このブラウザで送った記録は、いまの名前のまま残ります</p></div>`
     : `<h2 class="tt">${face(pk, "fc big").replace("<i ", `<i data-pk="${pk}" `)}${esc(nameOf(pk) || "名なし")}</h2>`}
-    <h3>${mine ? "自分の声が入ったテープ" : "この人の声が入ったテープ"}</h3>
-    <div class="list">${list.length ? list.map(it => rowHTML(it)).join("") : `<p class="hint">まだありません</p>`}</div>
+    ${top ? `<h3>この声が録られたテープ</h3><div class="list srcrow">${rowHTML(top)}</div>` : ""}
+    <h3>${mine ? "あなたが録ったテープ" : "この人が録ったテープ"}（${all.length}）</h3>
+    <div class="list">${list.length ? list.map(it => rowHTML(it)).join("") : `<p class="hint">${top ? "ほかにはありません" : "まだありません"}</p>`}</div>
   </div>`;
 }
 document.addEventListener("change", async e => {
@@ -851,7 +862,7 @@ function openInfo(first) {
     ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
     ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。最後まで行くと出る <b>⇢</b> で、ほかのテープをあとに<b>つなぐ</b>こともできます")}
     ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
-    <p><b>元をたどる</b>：声の頭の丸（録った人のしるし）を押すと、その声が録られたテープへ。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
+    <p><b>人はアイコンで</b>：声の頭や、テープの上に並ぶアイコンを押すと、その人のプロフィール。その人が録ったテープが並び、押した声が録られたテープがいちばん上に出ます（元をたどる）。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
     <p>右上の<b>名前</b>で、アイコンの写真と名前をきめられます（なくてもよい）。<b>パスキーで守る</b>と、ほかのブラウザ・機種でも同じあなたで使えます（前に使っていた人は、そこの「パスキーで戻る」）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
@@ -899,7 +910,7 @@ document.addEventListener("click", async e => {
   const op = e.target.closest("[data-open]"); if (op && !b) { openView(op.dataset.open); return; }
   if (!b) { if (e.target === $("sheet") && S.seen && !recState && !draft) close(); return; }
   const a = b.dataset.act, id = $("sheet").dataset.view;
-  if (a === "close") { if (recState) await recStop(); close(); }
+  if (a === "close") { if (recState) await recStop(); const bk = $("sheet").dataset.back; if (bk && items.has(bk) && !CUR) { $("sheet").dataset.back = ""; openView(bk); } else close(); }
   else if (a === "info") openInfo(false);
   else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); }
   else if (a === "new") openView("");
@@ -919,7 +930,7 @@ document.addEventListener("click", async e => {
   else if (a === "join") { stopAll(); PICK = !PICK; drawRec(); }
   else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: endOf(liveLs()) + GAP, join: b.dataset.id}; drawTape(); drawRec(); }
   else if (a === "me") openWho(ME);
-  else if (a === "who") openWho(b.dataset.pk);
+  else if (a === "who") { if (!recState && !hasDraft()) openWho(b.dataset.pk, b.dataset.src || ""); }
   else if (a === "pksave") { b.disabled = true; try { await passkeySave(); toast("✓ パスキーで守りました。ほかのブラウザでは「パスキーで戻る」"); openWho(ME); } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "守れませんでした")); } finally { b.disabled = false; } }
   else if (a === "pkrestore") { b.disabled = true; try { const r = await passkeyRestore(); if (r === false) toast("✓ もう、そのあなたです"); else { toast("✓ 前のあなたに戻りました"); setTimeout(() => location.reload(), 600); } } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "戻せませんでした")); } finally { b.disabled = false; } }
   else if (a === "saveme") { b.disabled = true; try { await saveMe(); } finally { b.disabled = false; } }
@@ -937,7 +948,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
   retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", mute: "この声を止める・鳴らす（自分の画面だけ。止めたまま録ると、この声を外した新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
-  close: "もどる", up: "前のテープ", info: "しくみ", src: "この声が録られたテープへ（声の元をたどる）", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "この人の声が入ったテープ", saveme: "アイコンと名前をきめる"};
+  close: "もどる", up: "前のテープ", info: "しくみ", src: "1本にする前のテープへ", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "プロフィール：この人が録ったテープ（この声が録られたテープがいちばん上）", saveme: "アイコンと名前をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
   const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px"; d.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; setTimeout(() => d.remove(), 3200); }

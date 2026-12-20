@@ -100,7 +100,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   await A.fill("#mn", "あお\u202e<b>x</b>ずっと長い名前をつけてみるとどうなるかな"); await A.click('[data-act="saveme"]');
   await until(() => uploads.length > up0);
   { const u = uploads[uploads.length - 1], body = blobs.get(u.x).body; check("アイコンは 256px の webp・80KB 以下に描きなおして置く（撮った機械・場所などの情報は消える）", u.type === "image/webp" && body.length <= 80000 && body.indexOf("SecretCam") < 0 && body.indexOf("Exif") < 0 && body.readUInt32LE(4) > 0, u.type + " " + body.length); }
-  check("名前は20字まで・見えない文字はのぞく。右上に自分のアイコンと名前。色は写真から（赤い写真なら赤）", await until(() => H(A, () => { const w = window.__recapp.who(window.__recapp.ME); return w && w.n.length <= 20 && w.n.startsWith("あお<b>x</b>ずっと") && !/\u202e/.test(w.n) && w.c != null && (w.c < 30 || w.c > 330) && !!w.i && document.getElementById("me").textContent.startsWith("あお<b>") && !!document.querySelector("#me img"); })), JSON.stringify(await H(A, () => [window.__recapp.who(window.__recapp.ME), document.getElementById("me").textContent])));
+  check("名前は20字まで・見えない文字はのぞく。右上に自分のアイコンと名前。色は写真から（赤い写真なら赤）", await until(() => H(A, () => { const w = window.__recapp.who(window.__recapp.ME); return w && w.n.length <= 20 && w.n.startsWith("あお<b>x</b>ずっと") && !/\u202e/.test(w.n) && w.c != null && (w.c < 30 || w.c > 330) && !!w.i && !!document.querySelector("#me img"); })), JSON.stringify(await H(A, () => [window.__recapp.who(window.__recapp.ME), document.getElementById("me").textContent])));
   await A.click('[data-act="close"]');
   check("はじめての人には、真ん中に大きな ● だけ", await H(A, () => !!document.querySelector(".hello .fab") && document.querySelectorAll(".hello button").length === 1));
   // 1) 新しいテープ：その場で録って送る
@@ -152,19 +152,23 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("ひと言は、その声の横棒に出る（文字のまま。画面の部品にはならない）", await H(B, l => { const it = window.__recapp.items.get(l), ln = document.querySelector(`#lanes [data-id="${l}"]`); window.__recapp.draw(); return /^ハモってみた <img/.test(it.w) && ln.textContent === it.w && !ln.querySelector("img") && !window.__x; }, lb));
   check("送ると、元のテープ＋自分の声の、新しいテープが開く（声2本・0秒目から）", await H(B, ([l, a]) => { const h = window.__recapp, it = h.items.get(l); return it.on === a && it.snd.o < 300 && h.audioOf(it).length === 2 && document.querySelectorAll("#lanes .ln").length === 2; }, [lb, a1]));
   check("テープの名前＝はじめの声のひと言（あとの声のテープでも、上と一覧に出る）", await H(B, ([l, w]) => document.querySelector(".tt").textContent === w && (window.__recapp.draw(), document.querySelector(`#list [data-open="${l}"] .w1`).textContent === w), [lb, "夏の曲"]));
-  check("声の頭に、録った人のしるし。このテープで録った声のしるしは押せない", await H(B, ([l, a]) => !!document.querySelector(`#lanes .av[data-act="src"][data-id="${a}"]`) && !document.querySelector(`#lanes [data-act="src"][data-id="${l}"]`) && document.querySelectorAll("#lanes .av").length === 2, [lb, a1]));
-  await B.click(`#lanes .av[data-id="${a1}"]`);
-  check("しるしを押すと、その声が録られたテープへ（元をたどる）", await H(B, a => document.getElementById("sheet").dataset.view === a, a1));
+  check("人は名前の文字でなく、アイコンだけで出る（声の頭・テープの上）", await H(B, () => document.querySelectorAll('#lanes .av[data-act="who"]').length === 2 && document.querySelectorAll('#ppl [data-act="who"]').length === 2 && document.getElementById("ppl").textContent.replace(/[？\s]/g, "") === ""));
+  await B.click(`#lanes .av[data-src="${a1}"]`);
+  check("声の頭のアイコンを押すと、その人のプロフィール。この声が録られたテープがいちばん上", await H(B, a => !!document.querySelector(`.srcrow [data-open="${a}"]`) && /この人が録ったテープ/.test(document.getElementById("sheet").textContent), a1));
+  await B.click(`.srcrow [data-open="${a1}"]`);
+  check("そのテープを押すと、元のテープへ（元をたどる）", await H(B, a => document.getElementById("sheet").dataset.view === a, a1));
   await H(B, l => location.hash = l, lb); await until(() => H(B, l => document.getElementById("sheet").dataset.view === l, lb));
-  check("名前を決めていない人は「名なし」と出る（声の人の一覧）", /名なし/.test(await H(B, () => document.getElementById("ppl").textContent)));
+  await B.click(`#lanes .av[data-src="${lb}"]`); await B.click('[data-act="close"]');
+  check("プロフィールの ← で、見ていたテープにもどる", await H(B, l => document.getElementById("sheet").dataset.view === l, lb));
+  check("名前を決めていない人のアイコンは「？」、長押しの説明は「名なしのプロフィール」", await H(B, () => /^名なしのプロフィール/.test(document.querySelector("#ppl [data-act=who]").getAttribute("aria-label"))));
   check("一覧には、いちばん新しいテープだけ（元のテープは中に入っている）", await H(B, ([l, a]) => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${l}"]`) && !document.querySelector(`#list [data-open="${a}"]`); }, [lb, a1]));
   check("↑ で元のテープにもどれ、元のテープには ↳ で新しいテープが出る", await (async () => { await B.click('[data-act="up"]'); return H(B, ([l, a]) => document.getElementById("sheet").dataset.view === a && !!document.querySelector(`.kids [data-open="${l}"]`), [lb, a1]); })());
   check("画面のどこにも、録音のことば・チャットのことば（重ねる・書き出す・トラック・ミキサー・返信・つなげる・まとめる）がない", !WORDS.test(await words(B)));
   await until(() => H(B, v => window.__recapp.items.has(v), v1)); await H(B, v => location.hash = v, v1); await until(() => H(B, v => document.getElementById("sheet").dataset.view === v, v1));
   check("声の頭のしるしは、その人のアイコンの写真（置き場から取り、指紋を確かめたもの）", await until(() => H(B, () => !!document.querySelector("#lanes .av img") && !!document.querySelector("#ppl img"))));
-  check("ほかの人の名前と色が、声の横棒と人の一覧に出る", await until(() => H(B, () => /^あお<b>/.test(document.querySelector("#lanes .ln b") ? document.querySelector("#lanes .ln b").textContent : "") && /あお/.test(document.getElementById("ppl").textContent))));
+  check("声の横棒に名前の文字は出ない（アイコンの長押しで名前）", await H(B, () => !/あお/.test(document.getElementById("lanes").textContent) && /^あお/.test(document.querySelector("#ppl [data-act=who]").getAttribute("aria-label"))));
   await B.click('#ppl [data-act="who"]');
-  check("名前を押すと、その人の声が入ったテープの一覧", await H(B, v => /この人の声が入ったテープ/.test(document.getElementById("sheet").textContent) && !!document.querySelector(`#sheet [data-open="${v}"]`) && !document.getElementById("mn"), v1));
+  check("アイコンを押すと、その人のプロフィール（大きなアイコン・名前・その人が録ったテープ）", await H(B, v => /この人が録ったテープ/.test(document.getElementById("sheet").textContent) && /あお/.test(document.querySelector(".tt").textContent) && !!document.querySelector(".tt img") && !!document.querySelector(`#sheet [data-open="${v}"]`) && !document.getElementById("mn"), v1));
   check("前の名前の記録で、新しい名前を上書きしない", await H(B, async () => { const k = Sig.newKey(), pk = Sig.hex(Sig.pubkey(Sig.unhex(k))), t = Math.floor(Date.now() / 1000), m = (n, at) => Sig.signEvent({kind: 14160, created_at: at, tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, n, c: 8})}, k); await window.__take(await m("新", t)); await window.__take(await m("旧", t - 100)); return window.__recapp.who(pk).n === "新"; }));
   await B.click('[data-act="close"]');
   // 5) 最後まで聞いてから ●：続き（ラジオのリレー）
@@ -236,7 +240,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   await G.click('[data-act="me"]'); await G.click('[data-act="pkrestore"]');
   await G.waitForNavigation({timeout: 15000}).catch(() => {}); await G.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
   const g1 = await H(G, () => window.__recapp.ME), aMe = await H(A, () => window.__recapp.ME);
-  check("ほかのブラウザで「パスキーで戻る」を押すと、同じあなたになる（名前とアイコンも同じ）", g1 === aMe && g1 !== g0 && await until(() => H(G, () => /^あお/.test(document.getElementById("me").textContent))));
+  check("ほかのブラウザで「パスキーで戻る」を押すと、同じあなたになる（名前とアイコンも同じ）", g1 === aMe && g1 !== g0 && await until(() => H(G, () => /^あお/.test(window.__recapp.who(window.__recapp.ME).n) && !!document.querySelector("#me img"))));
   KC.c = {id: [1, 2, 3], user: [...Buffer.from("ab".repeat(32), "hex")]};
   const G2 = await dev("G2"); await G2.click('[data-act="me"]'); await G2.click('[data-act="pkrestore"]');
   check("控えのないパスキーでは戻らない（そのまま・理由を出す）", await until(() => H(G2, () => /控えが中継に見つかりません/.test(document.getElementById("toast").textContent)), 15000));
