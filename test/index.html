@@ -8,8 +8,8 @@
 <title>recapp（テスト版）</title>
 <meta name="description" content="声のテープ。できることは ● だけ。途中で押せばいっしょに、最後のあとなら続きに。">
 <style>
-:root{--bg:#f3f1ec;--card:#fcfbf8;--ink:#2a2925;--sub:#7a766c;--line:#e0dbd0;--moss:#2f5d7c;--earth:#2f5d7c;--rec:#d23c2e;--sel:#e3edf4;--maru:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Zen Maru Gothic",system-ui,sans-serif;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#181916;--card:#22231f;--ink:#ece8de;--sub:#a29e93;--line:#37382f;--moss:#7fb3d5;--earth:#7fb3d5;--rec:#ef5b4c;--sel:#24313a;color-scheme:dark}}
+:root{--bg:#f3f1ec;--card:#fcfbf8;--ink:#2a2925;--sub:#7a766c;--line:#e0dbd0;--moss:#2f5d7c;--earth:#2f5d7c;--rec:#d23c2e;--sel:#e3edf4;--ok:#2e7d4f;--okbg:#e2f2e7;--recbg:#fbe7e4;--maru:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Zen Maru Gothic",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#181916;--card:#22231f;--ink:#ece8de;--sub:#a29e93;--line:#37382f;--moss:#7fb3d5;--earth:#7fb3d5;--rec:#ef5b4c;--sel:#24313a;--ok:#7fd3a0;--okbg:#1f3328;--recbg:#3a2220;color-scheme:dark}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--maru);-webkit-text-size-adjust:100%}
@@ -123,7 +123,26 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .mk{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .mk input[type=range]{grid-column:3;width:100%;accent-color:var(--moss)}
 /* テープ */
-.row{grid-template-columns:120px minmax(0,1fr)}
+.row{grid-template-columns:72px minmax(0,1fr)}
+.lane{position:relative;background:var(--bg);border-radius:8px;padding:4px;display:block;width:72px;box-sizing:border-box}
+.lch{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;background:var(--moss);display:grid;place-items:center}
+.lch svg{width:14px;height:14px;fill:#fff}
+.jms{position:relative;height:26px}
+.jline{position:absolute;width:0;border-left:2px dashed var(--moss);pointer-events:none;transform:translateX(-1px)}
+.jline.new{border-left-color:var(--rec)}
+.jm{position:absolute;top:2px;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;border:0;background:var(--moss);display:grid;place-items:center;padding:0;cursor:pointer}
+.jm.new{background:var(--rec)}
+.jm svg{width:16px;height:16px;fill:#fff}
+.bt{display:inline-flex;flex-direction:column;align-items:center;gap:4px}
+.bt small{font-size:12px;color:var(--sub)}
+.ib:active,.btn:active,.row:active,.jm:active{transform:scale(.94)}
+.jm:active{transform:translateX(-50%) scale(.9)}
+.hint.st{padding:9px 12px;border-radius:12px;font-size:14px}
+.hint.ok{background:var(--okbg);color:var(--ink);border:1px solid var(--ok)}.hint.ok::before{content:"";}
+.hint.rec{background:var(--recbg);color:var(--ink);border:1px solid var(--rec)}
+.hint.go{background:var(--card);border:1px solid var(--line)}
+.pkh{display:flex;align-items:center;gap:6px;font-size:15px;margin:6px 0}
+.pkh svg{width:20px;height:20px;fill:var(--moss)}
 .lane svg{display:block}
 .tape{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:6px}
 .strip{position:relative;display:grid;gap:4px}
@@ -226,7 +245,7 @@ const P = {
   re: '<svg viewBox="0 0 24 24"><path d="M10 5 3 11.5 10 18v-4c5 0 8.5 1.5 11 5.5-1-5.5-4-10.5-11-11.5z"/></svg>',
   mk: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm13 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
   tape: '<svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zm2 2v10h16V7zm3.5 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm9 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 12.8h8v1.4H8z"/></svg>',
-  chain: '<svg viewBox="0 0 24 24"><path d="M2 8h8v8H2zm12 0h8v8h-8zM10.5 11h3v2h-3z"/></svg>',
+  chain: '<svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>',
   rv: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM6 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
 };
 
@@ -309,6 +328,10 @@ function audioOf(it) {   // このテープの声（元のテープの声＋つ�
   } finally { BUSY.delete(it.id); }
   return AU.get(it.id) || [];
 }
+function joinsOf(it) {   // このテープの中で、ほかのテープをつないだところ {o: 何ms目, id: つないだテープ}
+  const out = []; for (let x = it, n = 0; x && n < 5000; x = parentOf(x), n++) if (x.j && joinOf(x)) out.push({o: x.jo, id: x.j});
+  return out.reverse();
+}
 function titleOf(it) { let x = it; for (let n = 0, p; n < 5000 && (p = parentOf(x)); n++) x = p; return x.w || ""; }   // テープの名前＝はじめの声のひと言
 const peopleOf = ls => [...new Set(ls.map(a => a.pk).filter(Boolean))];
 const endOf = ls => Math.max(0, ...ls.map(a => a.o / 1000 + (a.snd.d || 0)));   // テープの長さ（秒）
@@ -316,9 +339,9 @@ const hue = s => parseInt((s || "000000").slice(0, 6), 16) % 360;
 const timeOf = t => { const d = new Date(t * 1000), p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${p(d.getMinutes())}`; };
 const secOf = d => `${Math.floor(d / 60)}:${String(Math.floor(d % 60)).padStart(2, "0")}`;
 const ib = (act, icon, label, extra = "", cls = "") => `<button class="ib${cls ? " " + cls : ""}" data-act="${act}" aria-label="${label}" ${extra}>${P[icon] || icon}</button>`;
-function lanesSVG(ls, W = 120, H = 40) {   // 声を横棒で（小さな絵）
-  const D = Math.max(1, endOf(ls)), n = Math.min(ls.length, 8), h = Math.max(3, Math.floor((H - 2) / Math.max(n, 1)) - 1), show = ls.slice(-n);
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${show.map((a, i) => `<rect x="${(a.o / 1000 / D * W).toFixed(1)}" y="${1 + i * (h + 1)}" width="${Math.max(2, a.snd.d / D * W).toFixed(1)}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${a.pk ? tint(a.pk) : "var(--line)"}"/>`).join("")}</svg>`;
+function lanesSVG(ls, W = 64, H = 28) {   // 声を細い横棒で（小さな絵）
+  const D = Math.max(1, endOf(ls)), n = Math.min(ls.length, 6), h = Math.min(4, Math.max(2, Math.floor((H - 2) / Math.max(n, 1)) - 1)), show = ls.slice(-n), top = Math.max(1, (H - n * (h + 1)) / 2);
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${show.map((a, i) => `<rect x="${(a.o / 1000 / D * W).toFixed(1)}" y="${(top + i * (h + 1)).toFixed(1)}" width="${Math.max(2, a.snd.d / D * W).toFixed(1)}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${a.pk ? tint(a.pk) : "var(--line)"}"/>`).join("")}</svg>`;
 }
 function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).join(""); return pks.length > n ? `${s}<span class="more1">+${pks.length - n}</span>` : s; }
 
@@ -326,7 +349,7 @@ function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).joi
 let dirty = true, Q = "", LIMIT = 300, WANT = "";
 function rowHTML(it, act = "") {
   const ls = audioOf(it), k = kidsOf(it.id).length, pks = peopleOf(ls), t = titleOf(it);
-  return `<button class="row${S.hide[it.id] ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}</span>
+  return `<button class="row${S.hide[it.id] ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${joinsOf(it).length ? `<i class="lch" aria-label="つながっているテープ">${P.chain}</i>` : ""}</span>
     <span style="min-width:0"><div class="w1">${t ? esc(t) : `<span class="nt">名前のないテープ</span>`}</div><div class="m"><span class="who">${namesOf(pks)}</span></div><div class="m"><span>${timeOf(it.at)}</span><span>${secOf(endOf(ls))}</span>${k ? `<span aria-label="ここから生まれたテープ">↳ ${k}</span>` : ""}</div></span></button>`;
 }
 const leaves = () => (index(), [...items.values()].filter(it => !kidsOf(it.id).length).sort((a, b) => b.at - a.at));   // いちばん新しいテープだけ（前のテープは、新しいテープの中に入っている）
@@ -603,7 +626,7 @@ const GAP = .3;   // つなぐときの間（秒）
 const joinLs = () => { const jt = draft && draft.join && items.get(draft.join); return jt ? audioOf(jt).map(a => ({...a, o: a.o + Math.round(draft.P * 1000)})) : []; };
 const hasDraft = () => !!(draft && (draft.snd || draft.join));
 function openView(id) {
-  $("sheet").dataset.back = "";
+  $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
   const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; CUR = it; PH = 0;
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
@@ -612,7 +635,7 @@ function openView(id) {
     <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it ? ib("share", "share", "共有") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
-    <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><div id="jms" class="jms"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
     <p class="hint" id="hint"></p>
     <div class="tp" id="tp"></div>
     <div id="pick"></div>
@@ -635,6 +658,11 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
+  // つないだところ：鎖のしるしと点線。押すと、つないだ元のテープへ
+  const js = CUR ? joinsOf(CUR) : [], LH = el.offsetHeight + 4, jx = (o, inner, cls) => `<i class="jline${cls}" style="left:${(o / 1000 / D * 100).toFixed(2)}%;top:-${LH}px;height:${LH + 4}px"></i>${inner}`;
+  $("jms").innerHTML = js.map(j => jx(j.o, `<button class="jm" data-open="${j.id}" aria-label="ここでつないだテープへ" style="left:${(j.o / 1000 / D * 100).toFixed(2)}%">${P.chain}</button>`, "")).join("")
+    + (draft && draft.join ? jx(draft.P * 1000, `<span class="jm new" style="left:${(draft.P / D * 100).toFixed(2)}%">${P.chain}</span>`, " new") : "");
+  $("jms").hidden = !js.length && !(draft && draft.join);
   const pks = peopleOf([...ls, ...jl]); $("ppl").innerHTML = pks.slice(0, 16).map(pk => whoBtn(pk, "fc mid")).join("") + (pks.length > 16 ? `<span class="more1">+${pks.length - 16}</span>` : "");
   el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
 }
@@ -647,25 +675,28 @@ function setPH(v) {
 function tick() { cancelAnimationFrame(raf); const go = () => { if (!PLAY && !recState) return; setPH(PLAY ? PLAY.P0 + (ac().currentTime - PLAY.t0) : PH); if (recState && !recState.busy) { const m = $("mtr"); if (m) { const pk = recState.peak || 0; m.firstChild.style.width = Math.min(100, Math.sqrt(pk) * 100) + "%"; m.classList.toggle("hot", pk > .9); } }
   if (PLAY && !recState && PH >= PLAY.end) { stopAll(); setPH(PLAY ? PLAY.end : PH); drawRec(); return; } raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); }
 const atEnd = () => !!CUR && !hasDraft() && PH >= endOf(curLs()) - .05;
-let HINT = ""; function hint() {   // いま何をすればいいかを、ひと言で
-  const el = $("hint"); if (!el) return; const R = recState;
-  const h = R ? (R.busy ? "整えています…" : "録っています。終わったら <b>■</b>")
-    : draft && draft.join ? "<b>▶</b> で聞いてみる。よければ <b>✓</b> で、つないだテープを送る。やめるなら <b>↺</b>"
-    : draft && draft.snd ? "<b>▶</b> で聞いてみる。よければ <b>✓</b> で送る（ひと言はなくてもよい）。やりなおすなら <b>↺</b>"
-    : PICK ? "このあとにつなぐテープを、下から選んでください"
-    : !CUR ? "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"
-    : atEnd() ? "<b>●</b> で、このあとに<b>続き</b>を録る。<b>⇢</b> で、ほかのテープをこのあとに<b>つなぐ</b>"
-    : `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。声の頭のアイコンを押すと、その人のプロフィール</small>`;
-  if (h !== HINT) { HINT = h; el.innerHTML = h; }
-  const tp = $("tp"); if (tp && !R && !hasDraft() && !!tp.querySelector('[data-act="join"]') !== atEnd()) drawRec();   // 最後に来たら ⇢ を出す
+let SENT = "", SENDING = false;   // 送ったばかりのテープ・送っているあいだ
+const cap = (btn, t) => `<span class="bt">${btn}<small>${t}</small></span>`;   // ボタンの下に、何をするかを
+let HINT = ""; function hint() {   // いま何が起きたか・次に何をすればいいかを、ひと言で（できたことは緑、録っているあいだは赤）
+  const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
+  const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
+    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>`])
+    : draft && draft.join ? ["ok", "⛓ つなぐ準備ができました。<b>▶</b> で聞いてみて、よければ <b>✓ つなぐ</b>"]
+    : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>`]
+    : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.j && !CUR.snd ? "つなぎました" : "送りました"}。だれでも聞けて、この上に録れます`])
+    : PICK ? ["", "⛓ このあとにつなぐテープを、下から選んでください"]
+    : !CUR ? ["", "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"]
+    : atEnd() ? ["", "<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>"]
+    : ["", `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。アイコンを押すと、その人のプロフィール</small>`];
+  const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
-function drawRec() {   // 下のボタン：いつも ▶ と ●（最後にいるときは ⇢ も）。録ったあと・選んだあとは ↺ と ✓
+function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つなぐ。録ったあと・選んだあとは ↺・▶・✓（ボタンの下に、何をするかを書く）
   const el = $("tp"); if (!el) return; const R = recState, d = hasDraft();
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
-  const pl = ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big");
-  if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${ib("recstop", "stop", "止める", "", "huge rec")}`;
-  else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${ib("retake", "retake", draft.join ? "やめる" : "録りなおす", "", "big")}${pl}${ib("post", "send", "送る", "", "huge go")}`;
-  else el.innerHTML = `${pl}${ib("rec", "rec", "ここから録る", "", "huge rec")}${atEnd() ? ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")) : ""}`;
+  const pl = cap(ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big"), PLAY ? "止める" : "聞く");
+  if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
+  else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.join ? "やめる" : "録りなおす", "", "big"), draft.join ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.join ? "chain" : "send", draft.join ? "つなぐ" : "送る", SENDING ? "disabled" : "", "huge go"), draft.join ? "✓ つなぐ" : "✓ 送る")}`;
+  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
   if (!R && d) drawTape();
@@ -675,7 +706,7 @@ function drawPick() {   // つなぐテープを選ぶ（このテープと、�
   const el = $("pick"); if (!el) return; if (!PICK || hasDraft() || recState) { el.innerHTML = ""; return; }
   const up = new Set(); for (let x = CUR, n = 0; x && n < 5000; x = parentOf(x), n++) up.add(x.id);
   const list = leaves().filter(it => !up.has(it.id) && !S.hide[it.id]).slice(0, 200);
-  el.innerHTML = list.length ? `<div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`;
+  el.innerHTML = list.length ? `<h3 class="pkh">${P.chain}このあとにつなぐテープ</h3><div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`; el.scrollIntoView({block: "nearest", behavior: "smooth"});
 }
 async function playFrom(P) {   // いまの位置から流す（録った声・つなぐテープがあれば、それも）。最後にいたら、はじめから
   const d = draft && draft.snd, jl = joinLs(), end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0, endOf(jl)); if (P >= end - .05) P = 0;
@@ -694,16 +725,16 @@ async function flatten(ls) {   // 前の声を、そのままの大きさで1本
   return {blob: await encode([x], sr), d: Math.max(.5, Math.round(x.length / sr * 10) / 10)};
 }
 async function post() {   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
-  if (!hasDraft() || recState) return; const par = CUR, t = draft.snd, P = draft.P;
-  const o = {v: 6}; toast("…");
+  if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P;
+  const o = {v: 6}; SENDING = true; drawRec();
   try {
     if (t) { const pk = t.pcm ? await packTake(t) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
     else { o.j = draft.join; o.jo = Math.round(P * 1000); }
     const w = clean(draft.w, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = [...liveLs(), ...joinLs()]; if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
-  } catch (e) { return toast("⚠ もう一度どうぞ"); }
+  } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
   const ev = await put(SK, KM, JSON.stringify(o), [...(par ? [["e", par.id]] : []), ...(o.j ? [["e", o.j]] : [])]);
-  draft = null; dirty = true; draw(); openView(ev.id); toast("✓ 送りました。この上にだれかが録ると、新しいテープが生まれます");
+  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.j ? "⛓ つなぎました" : "✓ 送りました");
 }
 async function share(id) {
   const url = location.href.split("#")[0] + "#" + id;
@@ -838,7 +869,7 @@ function dial(i, url, fails) {
   ws.onclose = () => { ws.ok = false; count(); if (net.ws[i] === ws) setTimeout(() => dial(i, url, fails + 1), Math.min(60, 2 ** (fails + 1)) * 1000); };
 }
 function publish(ev) { S.out.push(ev); LS.set("out", S.out); const s = JSON.stringify(["EVENT", ev]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} showNet(); }
-function showNet() { const d = $("net"); d.className = "dot" + (net.up ? (S.out.length ? " out" : " on") : ""); d.setAttribute("aria-label", !net.up ? "中継につないでいます" : S.out.length ? `送っています ${S.out.length}` : "つながっています"); }
+function showNet() { try { hint(); } catch (e) {} const d = $("net"); d.className = "dot" + (net.up ? (S.out.length ? " out" : " on") : ""); d.setAttribute("aria-label", !net.up ? "中継につないでいます" : S.out.length ? `送っています ${S.out.length}` : "つながっています"); }
 let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 
 
@@ -915,20 +946,20 @@ document.addEventListener("click", async e => {
   else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); }
   else if (a === "new") openView("");
   else if (a === "up") openView(b.dataset.id);
-  else if (a === "play") playFrom(PH);
+  else if (a === "play") { SENT = ""; playFrom(PH); }
   else if (a === "stop") { stopAll(); drawRec(); }
-  else if (a === "rec") { if (!S.seen) return; await recHere(); }
+  else if (a === "rec") { if (!S.seen) return; SENT = ""; await recHere(); }
   else if (a === "recstop") await recStop();
   else if (a === "retake") { stopAll(); if (draft) PH = draft.join ? endOf(liveLs()) : draft.P; draft = null; drawTape(); drawRec(); }
   else if (a === "post") { b.disabled = true; try { await post(); } finally { b.disabled = false; } }
   else if (a === "src") { if (!recState && !hasDraft()) openView(b.dataset.id); }
-  else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); if (PLAY) { const v = PH; stopAll(); playFrom(v); } }
+  else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); toast(m.has(x) ? "この声を止めました（もう一度押すと鳴ります）" : "この声を鳴らします"); if (PLAY) { const v = PH; stopAll(); playFrom(v); } }
   else if (a === "share") share(id);
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
-  else if (a === "join") { stopAll(); PICK = !PICK; drawRec(); }
-  else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: endOf(liveLs()) + GAP, join: b.dataset.id}; drawTape(); drawRec(); }
+  else if (a === "join") { stopAll(); SENT = ""; PICK = !PICK; if (PICK) setPH(endOf(curLs())); drawRec(); }
+  else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: endOf(liveLs()) + GAP, join: b.dataset.id}; setPH(draft.P); drawTape(); drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
   else if (a === "me") openWho(ME);
   else if (a === "who") { if (!recState && !hasDraft()) openWho(b.dataset.pk, b.dataset.src || ""); }
   else if (a === "pksave") { b.disabled = true; try { await passkeySave(); toast("✓ パスキーで守りました。ほかのブラウザでは「パスキーで戻る」"); openWho(ME); } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "守れませんでした")); } finally { b.disabled = false; } }

@@ -111,10 +111,12 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("いま何をすればいいかが、ひと言で出る（● を押して話す…）", /を押して、話す/.test(await hint(A)));
   await A.click('[data-act="rec"]'); await until(() => H(A, () => !!document.getElementById("mtr")));
   check("録っているあいだは「終わったら ■」", /終わったら ■/.test(await hint(A))); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
-  check("録り終えると「▶ で聞いてみる。よければ ✓ で送る」", /聞いてみる.*✓ で送る/.test(await hint(A)));
+  check("録り終えると、緑の知らせ「✓ 録れました（長さ）。▶ で聞いてみて、よければ ✓ 送る」", /✓ 録れました（0:0\d）.*✓ 送る/.test(await hint(A)) && await H(A, () => document.getElementById("hint").classList.contains("ok")));
+  check("ボタンの下に、何をするかが書いてある（録りなおす・聞く・✓ 送る）", await H(A, () => [...document.querySelectorAll("#tp .bt small")].map(x => x.textContent).join() === "録りなおす,聞く,✓ 送る"));
   check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない・静かなところの雑音を消す）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし" && window.__lastTake.gate >= 6));
   const v1 = await send(A);
   check("聞く位置の赤い線は、動かすとついてくる", await H(A, () => { window.__recapp.setPH(0); const a = document.getElementById("head").style.left; window.__recapp.setPH(1); return parseFloat(a) === 0 && parseFloat(document.getElementById("head").style.left) > 10; }), await H(A, () => document.getElementById("head").style.left + " " + document.getElementById("lanes").dataset.d));
+  check("送ると、緑の知らせ「✓ 送りました」", await until(() => H(A, () => /✓ 送りました/.test(document.getElementById("hint").textContent) && document.getElementById("hint").classList.contains("ok"))));
   check("送ると、そのテープが開く（声1本・0秒目から）。大きさは自動でそろう（-16 LUFS 前後・山 -1dB 以下）", await H(A, v => { const h = window.__recapp, it = h.items.get(v), P = window.__lastPack; return it && !it.on && h.audioOf(it).length === 1 && it.snd.o < 400 && Math.abs(P.L1 + 16) <= 1.5; }, v1) && uploads.some(u => u.type === "audio/webm"), JSON.stringify(await H(A, () => window.__lastPack)));
   await A.click('[data-act="close"]');
   // 2) 曲のテープ（8秒）を、ほかの人が送っておく
@@ -200,18 +202,19 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("送ると、止めた声を外した新しいテープ（曲＋自分の声）", await H(C, ([c, l]) => { const h = window.__recapp, it = h.items.get(c); return it.off.includes(l) && h.audioOf(it).length === 2 && !h.audioOf(it).some(a => a.id === l); }, [c3, lb]));
   // 7b) 最後まで行くと ⇢：ほかのテープを、このあとにつなぐ
   await H(C, v => location.hash = v, c1); await until(() => H(C, v => document.getElementById("sheet").dataset.view === v, c1));
-  check("途中では ⇢ は出ない", await H(C, () => !document.querySelector('[data-act="join"]')));
-  await H(C, () => window.__recapp.setPH(99));
-  check("最後まで行くと ⇢（つなぐ）が出て、案内に「つなぐ」", await until(() => H(C, () => !!document.querySelector('#tp [data-act="join"]') && /つなぐ/.test(document.getElementById("hint").textContent))));
-  await C.click('#tp [data-act="join"]');
+  check("⛓ つなぐは、いつも ▶ ● の横にある", await H(C, () => !!document.querySelector('#tp [data-act="join"]') && /つなぐ/.test(document.querySelector("#tp").textContent)));
+  await H(C, () => window.__recapp.setPH(1)); await C.click('#tp [data-act="join"]');
+  check("⛓ を押すと、テープの最後へ動き、「このあとにつなぐテープ」が並ぶ", await H(C, () => window.__recapp.ph() > 8 && /このあとにつなぐテープ/.test(document.getElementById("pick").textContent)));
   check("⇢ を押すと、つなぐテープを選べる（このテープと元のテープは出ない）", await H(C, ([c, l, a, v]) => !!document.querySelector(`#pick [data-id="${v}"]`) && ![c, l, a].some(x => document.querySelector(`#pick [data-id="${x}"]`)), [c1, lb, a1, v1]));
   const endC = await H(C, c => { const h = window.__recapp; return h.audioOf(h.items.get(c)).reduce((m, a) => Math.max(m, a.o / 1000 + a.snd.d), 0); }, c1);
   await C.click(`#pick [data-id="${v1}"]`);
-  check("選ぶと、つなぐテープが最後のあとに点線で出て、↺ ▶ ✓（やめる・聞く・送る）", await H(C, () => document.querySelectorAll("#lanes .ln.jn").length === 1 && [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && /つないだテープを送る/.test(document.getElementById("hint").textContent)));
+  check("選ぶと、つなぐテープが最後のあとに点線で出て、つなぐところに赤い鎖。緑の知らせ「つなぐ準備ができました」と ↺ ▶ ✓ つなぐ", await H(C, () => document.querySelectorAll("#lanes .ln.jn").length === 1 && !!document.querySelector("#jms .jm.new") && [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && /つなぐ準備ができました/.test(document.getElementById("hint").textContent) && /✓ つなぐ/.test(document.getElementById("tp").textContent)));
   await H(C, () => { window.__lastPlay = null; window.__recapp.setPH(0); }); await C.click('#tp [data-act="play"]');
   check("▶ で、元のテープのあとに、つなぐテープが続けて鳴る", await until(() => H(C, e => window.__lastPlay && window.__lastPlay.n === 4 && Math.max(...window.__lastPlay.offs) >= e * 1000, endC)));
   await C.click('#tp [data-act="stop"]');
   const cj = await send(C);
+  check("つないだあとは「✓ つなぎました」、テープには、つないだところに鎖（押すと、つないだテープへ）", await until(() => H(C, v => /✓ つなぎました/.test(document.getElementById("hint").textContent) && !!document.querySelector(`#jms .jm[data-open="${v}"]`), v1)));
+  check("一覧でも、つながっているテープに鎖のしるし", await H(C, j => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${j}"] .lch`); }, cj));
   const J = await H(C, ([j, c, v]) => { const h = window.__recapp, it = h.items.get(j), ls = h.audioOf(it); return {on: it.on === c, j: it.j === v, n: ls.length, last: ls[ls.length - 1].o, kc: h.kidsOf(c).some(k => k.id === j), kv: h.kidsOf(v).some(k => k.id === j), title: document.querySelector(".tt").textContent}; }, [cj, c1, v1]);
   check("送ると、元のテープ＋つないだテープの新しいテープ（つないだ声は最後のあと0.3秒から）。どちらの元からもたどれる", J.on && J.j && J.n === 4 && Math.abs(J.last - (endC + .3) * 1000) < 2 && J.kc && J.kv && J.title === "夏の曲", JSON.stringify(J));
   // 8) 深い重なり：前の声が8本あると、裏で1本にしてから録る
