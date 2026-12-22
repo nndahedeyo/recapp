@@ -200,23 +200,32 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("止めた声は、録るときに流さない", await H(C, () => window.__lastPlay && window.__lastPlay.n === 1));
   const c3 = await send(C);
   check("送ると、止めた声を外した新しいテープ（曲＋自分の声）", await H(C, ([c, l]) => { const h = window.__recapp, it = h.items.get(c); return it.off.includes(l) && h.audioOf(it).length === 2 && !h.audioOf(it).some(a => a.id === l); }, [c3, lb]));
-  // 7b) 最後まで行くと ⇢：ほかのテープを、このあとにつなぐ
+  // 7b) ⛓ つなぐ：このテープのあとに、ほかのテープがつづく（テープの中身は変えず、別のテープとして結ぶ）
   await H(C, v => location.hash = v, c1); await until(() => H(C, v => document.getElementById("sheet").dataset.view === v, c1));
   check("⛓ つなぐは、いつも ▶ ● の横にある", await H(C, () => !!document.querySelector('#tp [data-act="join"]') && /つなぐ/.test(document.querySelector("#tp").textContent)));
-  await H(C, () => window.__recapp.setPH(1)); await C.click('#tp [data-act="join"]');
-  check("⛓ を押すと、テープの最後へ動き、「このあとにつなぐテープ」が並ぶ", await H(C, () => window.__recapp.ph() > 8 && /このあとにつなぐテープ/.test(document.getElementById("pick").textContent)));
-  check("⇢ を押すと、つなぐテープを選べる（このテープと元のテープは出ない）", await H(C, ([c, l, a, v]) => !!document.querySelector(`#pick [data-id="${v}"]`) && ![c, l, a].some(x => document.querySelector(`#pick [data-id="${x}"]`)), [c1, lb, a1, v1]));
-  const endC = await H(C, c => { const h = window.__recapp; return h.audioOf(h.items.get(c)).reduce((m, a) => Math.max(m, a.o / 1000 + a.snd.d), 0); }, c1);
+  const n0 = await H(C, () => window.__recapp.items.size), l0 = await H(C, c => window.__recapp.audioOf(window.__recapp.items.get(c)).length, c1);
+  await C.click('#tp [data-act="join"]');
+  check("⛓ を押すと「このテープのあとにつづくテープ」が並ぶ（このテープと元のテープは出ない）", await H(C, ([c, l, a, v]) => /このテープのあとにつづくテープ/.test(document.getElementById("pick").textContent) && !!document.querySelector(`#pick [data-id="${v}"]`) && ![c, l, a].some(x => document.querySelector(`#pick [data-id="${x}"]`)), [c1, lb, a1, v1]));
   await C.click(`#pick [data-id="${v1}"]`);
-  check("選ぶと、つなぐテープが最後のあとに点線で出て、つなぐところに赤い鎖。緑の知らせ「つなぐ準備ができました」と ↺ ▶ ✓ つなぐ", await H(C, () => document.querySelectorAll("#lanes .ln.jn").length === 1 && !!document.querySelector("#jms .jm.new") && [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && /つなぐ準備ができました/.test(document.getElementById("hint").textContent) && /✓ つなぐ/.test(document.getElementById("tp").textContent)));
-  await H(C, () => { window.__lastPlay = null; window.__recapp.setPH(0); }); await C.click('#tp [data-act="play"]');
-  check("▶ で、元のテープのあとに、つなぐテープが続けて鳴る", await until(() => H(C, e => window.__lastPlay && window.__lastPlay.n === 4 && Math.max(...window.__lastPlay.offs) >= e * 1000, endC)));
-  await C.click('#tp [data-act="stop"]');
-  const cj = await send(C);
-  check("つないだあとは「✓ つなぎました」、テープには、つないだところに鎖（押すと、つないだテープへ）", await until(() => H(C, v => /✓ つなぎました/.test(document.getElementById("hint").textContent) && !!document.querySelector(`#jms .jm[data-open="${v}"]`), v1)));
-  check("一覧でも、つながっているテープに鎖のしるし", await H(C, j => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${j}"] .lch`); }, cj));
-  const J = await H(C, ([j, c, v]) => { const h = window.__recapp, it = h.items.get(j), ls = h.audioOf(it); return {on: it.on === c, j: it.j === v, n: ls.length, last: ls[ls.length - 1].o, kc: h.kidsOf(c).some(k => k.id === j), kv: h.kidsOf(v).some(k => k.id === j), title: document.querySelector(".tt").textContent}; }, [cj, c1, v1]);
-  check("送ると、元のテープ＋つないだテープの新しいテープ（つないだ声は最後のあと0.3秒から）。どちらの元からもたどれる", J.on && J.j && J.n === 4 && Math.abs(J.last - (endC + .3) * 1000) < 2 && J.kc && J.kv && J.title === "夏の曲", JSON.stringify(J));
+  check("選ぶと、緑の知らせ「〇〇を、このテープのあとにつなぎます」と ↺ やめる・✓ つなぐ（テープの声はそのまま）", await H(C, l0 => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,post" && /このテープのあとにつなぎます/.test(document.getElementById("hint").textContent) && document.querySelectorAll("#lanes .ln").length === l0, l0));
+  await C.click('#tp [data-act="post"]');
+  check("つなぐと「✓ つなぎました」。新しいテープは作らず、このテープの声も変わらない", await until(() => H(C, ([c, v, n, l]) => { const h = window.__recapp; return /つなぎました/.test(document.getElementById("hint").textContent) && h.nextOf(c).some(x => x.b === v) && h.items.size === n && h.audioOf(h.items.get(c)).length === l; }, [c1, v1, n0, l0])));
+  check("テープの下に「つながっているテープ ― このあとにつづく」（押すとそのテープへ・つないだ人のアイコン）", await H(C, v => /このあとにつづく/.test(document.getElementById("links").textContent) && !!document.querySelector(`#links [data-open="${v}"]`) && !!document.querySelector("#links .lkby .fc"), v1));
+  await C.click(`#links [data-open="${v1}"]`);
+  check("つながった先のテープには「この前」として元のテープ（行き来できる）", await H(C, ([c, v]) => document.getElementById("sheet").dataset.view === v && /この前/.test(document.getElementById("links").textContent) && !!document.querySelector(`#links [data-open="${c}"]`), [c1, v1]));
+  check("一覧でも、つながっているテープに鎖のしるし", await H(C, v => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${v}"] .lch`); }, v1));
+  check("同じテープどうし・自分自身へのつながりは入れない", await H(C, async c => { const k = Sig.newKey(), t = Math.floor(Date.now() / 1000), m = (a, b) => Sig.signEvent({kind: 4162, created_at: t, tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, a, b})}, k); return !(await window.__take(await m(c, c))); }, c1));
+  // 7c) 残す：声を選んで（止めて）、録らずに新しいテープとして残す（書き出しにあたる）
+  await H(C, l => location.hash = l, lb); await until(() => H(C, l => document.getElementById("sheet").dataset.view === l, lb));
+  await H(C, l => { const m = window.__recapp.mutes(l); if (m.has(l)) document.querySelector(`#lanes [data-act="mute"][data-id="${l}"]`).click(); }, lb);
+  check("声を止めていないときは「残す」は出ない", await H(C, () => !document.querySelector('#tp [data-act="keep"]')));
+  await C.click(`#lanes [data-act="mute"][data-id="${a1}"]`);
+  check("声を止めると「残す」が出て、案内に「録らずに…残すなら 残す」", await H(C, () => !!document.querySelector('#tp [data-act="keep"]') && /残すなら/.test(document.getElementById("hint").textContent)));
+  await C.click('#tp [data-act="keep"]');
+  check("残すを押すと、緑の知らせ「止めた声（1つ）を外して…新しいテープとして残します」と ↺ ▶ ✓ 残す・ひと言の欄", await H(C, () => /止めた声（1つ）を外して/.test(document.getElementById("hint").textContent) && [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && !!document.getElementById("dw")));
+  await C.fill("#dw", "ベースだけ"); const upK = uploads.length;
+  const kp = await send(C);
+  check("✓ 残すで、止めた声を外した新しいテープ（録った声も置き場への送りもなし・音は元のまま）", await H(C, ([k, a, l]) => { const h = window.__recapp, it = h.items.get(k), ls = h.audioOf(it); return !it.snd && it.on === l && it.off.includes(a) && ls.length === 1 && ls[0].id === l && it.w === "ベースだけ" && /✓ 残しました/.test(document.getElementById("hint").textContent); }, [kp, a1, lb]) && uploads.length === upK);
   // 8) 深い重なり：前の声が8本あると、裏で1本にしてから録る
   const xs = []; for (let i = 0; i < 9; i++) { const body = wav(2, 150 + i * 20), x = crypto.createHash("sha256").update(body).digest("hex"); blobs.set(x, {body, type: "audio/wav"}); xs.push(x); }
   const deep = await H(A, async ({xs, a}) => { let on = a, at = window.__recapp.items.get(a).at; for (const x of xs) { const ev = await Sig.signEvent({kind: 4160, created_at: ++at, tags: [["t", "recapp-test"], ["e", on]], content: JSON.stringify({v: 6, on, snd: {u: "https://blossom.primal.net/" + x, x, m: ["https://blossom.primal.net"], d: 2, o: 0}})}, Sig.newKey()); await window.__take(ev); on = ev.id; } window.__recapp.draw(); return on; }, {xs, a: a1});
@@ -253,7 +262,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   FAIL.on = true; FAIL.after = 4; await F.click('[data-act="seed"]');
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
-  check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 10) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(6) && h.who(all.find(i => i.w === "深夜ラジオ。続きをどうぞ").pk).n === "DJよる" && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
+  check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー・ラジオのあとに口笛のテープがつづく）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); const r = all.find(i => i.w === "深夜ラジオ。続きをどうぞ"); let x = r; for (let k = 0; k < 5 && h.kidsOf(x.id).length; k++) x = h.kidsOf(x.id)[0]; return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2) && h.nextOf(x.id).length === 1 && h.who(all.find(i => i.w === "深夜ラジオ。続きをどうぞ").pk).n === "DJよる" && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);

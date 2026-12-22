@@ -127,7 +127,10 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .lane{position:relative;background:var(--bg);border-radius:8px;padding:4px;display:block;width:72px;box-sizing:border-box}
 .lch{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;background:var(--moss);display:grid;place-items:center}
 .lch svg{width:14px;height:14px;fill:#fff}
-.jms{position:relative;height:26px}
+.lkh{margin:6px 2px 4px;font-size:12.5px;color:var(--sub)}
+.lkr{position:relative}
+.lkby{position:absolute;right:10px;top:8px;display:inline-flex;align-items:center;gap:2px;pointer-events:none}
+.lkby svg{width:14px;height:14px;fill:var(--moss)}
 .jline{position:absolute;width:0;border-left:2px dashed var(--moss);pointer-events:none;transform:translateX(-1px)}
 .jline.new{border-left-color:var(--rec)}
 .jm{position:absolute;top:2px;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;border:0;background:var(--moss);display:grid;place-items:center;padding:0;cursor:pointer}
@@ -210,7 +213,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
-const KM = 4160, KP = 14160, KB = 14161;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
+const KM = 4160, KP = 14160, KB = 14161, KL = 4162;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.primal.net", "https://blossom.nostr.build"];   // 置き場（はじめの1つに置き、もう1つへ写す）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
@@ -226,6 +229,7 @@ const P = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2"/></svg>',
   rec: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg>',
+  keep: '<svg viewBox="0 0 24 24"><path d="M4 5h16v3H4zm1 4h14v10H5zm4 3v2h6v-2z"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M3 11.2 21 3l-8.2 18-2.3-7.5z"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 2.5 7 7.5h3.5V15h3V7.5H17zM5 12v8.5h14V12h-2.5v6h-9v-6z"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M10.5 3h3v9h3.5L12 17.5 7 12h3.5zM5 19h14v2.5H5z"/></svg>',
@@ -260,10 +264,11 @@ function keep(ev) { if (!db) return; try { db.transaction("ev", "readwrite").obj
 function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { const r = db.transaction("ev").objectStore("ev").getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); } catch (e) { ok([]); } }); }
 
 // ---------- 記録を読む ----------
-// テープ：{v:6, snd:{u,x,m,d,t,o:何ms目から鳴るか}, w:ひと言, on:元のテープ, off:[止めて録った声], flat:{u,x,m,d}（前の声を1本にしたもの）, j:つないだテープ, jo:つないだ位置(ms)}
+// テープ：{v:6, snd:{u,x,m,d,t,o:何ms目から鳴るか}, w:ひと言, on:元のテープ, off:[外した声], flat:{u,x,m,d}（前の声を1本にしたもの）}。snd がないのは「残す」（元のテープから選んだ声だけのテープ）
+// つながり（別の記録）：{v:6, a:テープ, b:テープ}＝「a のあとに b がつづく」。テープの中身は変えず、別のテープとして結ぶ
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き」。ほかのテープをつなぐと、元のテープのあとにそのテープが続く
 // 名前：{v:6, n:名前, c:色(0-359), i:{u,x,m}アイコンの写真}（1人1つ。いちばん新しいものだけ使う）
-const items = new Map(), seen = new Set(), WHO = new Map();
+const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map();
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
 const clean = (s, n) => String(s || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, n);
 function blobRef(s, needD) {   // 置き場の中身への指し示し（https・指紋・長さ）
@@ -275,15 +280,15 @@ function parseThing(ev) {
   let o; try { o = JSON.parse(ev.content); } catch (e) { return null; }
   if (!o || o.v !== 6) return null;
   const on = HEX.test(String(o.on || "")) && o.on !== ev.id ? o.on : "";
-  const j = on && HEX.test(String(o.j || "")) && o.j !== ev.id && o.j !== on ? o.j : "";
-  const snd = o.snd ? blobRef(o.snd, true) : null; if (o.snd && !snd) return null; if (!snd && !j) return null;   // テープには、声か、つないだテープがある
+  const snd = o.snd ? blobRef(o.snd, true) : null; if (o.snd && !snd) return null;
   const flat = on && o.flat ? blobRef(o.flat, true) : null; if (on && o.flat && !flat) return null;
-  const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && HEX.test(x)))].slice(0, 40) : [];
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, j, jo: j ? Math.round(clamp(o.jo, 0, 7200000, 0)) : 0, w: clean(o.w, WMAX)};
+  const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && (HEX.test(x) || /^flat:[0-9a-f]{64}$/.test(x))))].slice(0, 40) : [];
+  if (!snd && !(on && (off.length || flat))) return null;   // テープには、録った声がある。声がないのは「残す」（元のテープから選んだ声だけ）のときだけ
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, w: clean(o.w, WMAX)};
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await Sig.verifyEvent(ev))) return false;   // 署名と合わない記録は使わない
@@ -294,6 +299,12 @@ async function take(ev, mine) {
     WHO.set(ev.pubkey, {n: clean(o.n, NMAX), c: Number.isInteger(o.c) && o.c >= 0 && o.c < 360 ? o.c : null, i: o.i ? blobRef(o.i, false) : null, at: ev.created_at});
     keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
+  if (ev.kind === KL) {   // つながり：同じ2本は1つだけ（先のもの）
+    let o; try { o = JSON.parse(ev.content); } catch (e) { return false; }
+    if (!o || o.v !== 6 || !HEX.test(String(o.a || "")) || !HEX.test(String(o.b || "")) || o.a === o.b) return false;
+    const k = o.a + o.b, old = LINKS.get(k); if (old && old.at <= ev.created_at) return false;
+    LINKS.set(k, {id: ev.id, pk: ev.pubkey, at: ev.created_at, a: o.a, b: o.b}); keep(ev); dirty = true; iver++; redrawOpen(); return true;
+  }
   const it = parseThing(ev); if (!it) return false; items.set(it.id, it); iver++;
   keep(ev); dirty = true; if (WANT === ev.id) { WANT = ""; openView(ev.id); } return true;
 }
@@ -302,35 +313,27 @@ const nameOf = pk => { const w = pk && WHO.get(pk); return w ? w.n : ""; };
 const tint = pk => pk ? `hsl(${colorOf(pk)} 45% 52%)` : "var(--sub)";
 
 // ---------- つながり（ひとつの決まり） ----------
-// 元のテープ・つないだテープより前の日付のものは、元とみなさない
+// 元のテープより前の日付のものは、元とみなさない
 const parentOf = it => { const p = it && it.on && items.get(it.on); return p && p.at <= it.at && p.id !== it.id ? p : null; };
-const joinOf = it => { const j = it && it.j && items.get(it.j); return j && j.at <= it.at && j.id !== it.id ? j : null; };
-let iver = 0, xver = -1, KIDS = new Map(), AU = new Map(), BUSY = new Set();
+let iver = 0, xver = -1, KIDS = new Map(), AU = new Map(), NEXT = new Map(), PREV = new Map();
 function index() {
-  if (xver === iver) return; xver = iver; KIDS = new Map(); AU = new Map();
-  const add = (p, it) => { if (!KIDS.has(p.id)) KIDS.set(p.id, []); KIDS.get(p.id).push(it); };
-  for (const it of items.values()) { const p = parentOf(it), j = joinOf(it); if (p) add(p, it); if (j) add(j, it); }
+  if (xver === iver) return; xver = iver; KIDS = new Map(); AU = new Map(); NEXT = new Map(); PREV = new Map();
+  const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  for (const it of items.values()) { const p = parentOf(it); if (p) add(KIDS, p.id, it); }
   for (const v of KIDS.values()) v.sort((a, b) => a.at - b.at);
+  for (const l of [...LINKS.values()].sort((x, y) => x.at - y.at)) if (items.has(l.a) && items.has(l.b)) { add(NEXT, l.a, l); add(PREV, l.b, l); }
 }
-const kidsOf = id => (index(), KIDS.get(id) || []);   // このテープから生まれたテープ（つながれた先も）
-function audioOf(it) {   // このテープの声（元のテープの声＋つないだテープの声＋録った声）。前の声を1本にしたものがあれば、それより前はたどらない
+const kidsOf = id => (index(), KIDS.get(id) || []);   // このテープから生まれたテープ
+const nextOf = id => (index(), NEXT.get(id) || []), prevOf = id => (index(), PREV.get(id) || []);   // このテープのあとにつづくテープ・前のテープ（つながり）
+function audioOf(it) {   // このテープの声（元のテープの声のうち外していないもの＋録った声）。前の声を1本にしたものがあれば、それより前はたどらない
   index(); if (AU.has(it.id)) return AU.get(it.id);
-  if (BUSY.has(it.id) || BUSY.size > 30) return [];   // つながりが輪になっていたり、深すぎるときは、それ以上たどらない
-  BUSY.add(it.id);
-  try {
-    const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : parentOf(x), n++) st.push(x);
-    for (let i = st.length - 1; i >= 0; i--) {
-      const x = st[i], p = parentOf(x), jt = !x.flat && joinOf(x);
-      const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
-      const jl = jt && !BUSY.has(jt.id) ? audioOf(jt).map(a => ({...a, o: a.o + x.jo})) : [];
-      AU.set(x.id, [...base, ...jl, ...(x.snd ? [{snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
-    }
-  } finally { BUSY.delete(it.id); }
+  const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : parentOf(x), n++) st.push(x);
+  for (let i = st.length - 1; i >= 0; i--) {
+    const x = st[i], p = parentOf(x);
+    const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
+    AU.set(x.id, [...base, ...(x.snd ? [{snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
+  }
   return AU.get(it.id) || [];
-}
-function joinsOf(it) {   // このテープの中で、ほかのテープをつないだところ {o: 何ms目, id: つないだテープ}
-  const out = []; for (let x = it, n = 0; x && n < 5000; x = parentOf(x), n++) if (x.j && joinOf(x)) out.push({o: x.jo, id: x.j});
-  return out.reverse();
 }
 function titleOf(it) { let x = it; for (let n = 0, p; n < 5000 && (p = parentOf(x)); n++) x = p; return x.w || ""; }   // テープの名前＝はじめの声のひと言
 const peopleOf = ls => [...new Set(ls.map(a => a.pk).filter(Boolean))];
@@ -349,7 +352,7 @@ function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).joi
 let dirty = true, Q = "", LIMIT = 300, WANT = "";
 function rowHTML(it, act = "") {
   const ls = audioOf(it), k = kidsOf(it.id).length, pks = peopleOf(ls), t = titleOf(it);
-  return `<button class="row${S.hide[it.id] ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${joinsOf(it).length ? `<i class="lch" aria-label="つながっているテープ">${P.chain}</i>` : ""}</span>
+  return `<button class="row${S.hide[it.id] ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${nextOf(it.id).length || prevOf(it.id).length ? `<i class="lch" aria-label="ほかのテープとつながっている">${P.chain}</i>` : ""}</span>
     <span style="min-width:0"><div class="w1">${t ? esc(t) : `<span class="nt">名前のないテープ</span>`}</div><div class="m"><span class="who">${namesOf(pks)}</span></div><div class="m"><span>${timeOf(it.at)}</span><span>${secOf(endOf(ls))}</span>${k ? `<span aria-label="ここから生まれたテープ">↳ ${k}</span>` : ""}</div></span></button>`;
 }
 const leaves = () => (index(), [...items.values()].filter(it => !kidsOf(it.id).length).sort((a, b) => b.at - a.at));   // いちばん新しいテープだけ（前のテープは、新しいテープの中に入っている）
@@ -618,16 +621,14 @@ async function store(blob, sk) {
 // ---------- テープ（ひとつの画面：声の横棒・いまの位置・▶・●） ----------
 const MUTE = new Map();   // 聞く人が止めた声（この端末の、いまだけ）
 const mutes = id => MUTE.get(id) || (MUTE.set(id, new Set()), MUTE.get(id));
-let CUR = null, PH = 0, PLAY = null, draft = null, raf = 0, PICK = false;   // 開いているテープ・いまの位置（秒）・流しているあいだ・録った声 {P, snd} かつなぐテープ {P, join}・つなぐテープを選んでいるとき
+let CUR = null, PH = 0, PLAY = null, draft = null, raf = 0, PICK = false, LINKED = false;   // draft：録った声 {P, snd}・つなぐテープ {link}・残す {keep}   // 開いているテープ・いまの位置（秒）・流しているあいだ・録った声 {P, snd} かつなぐテープ {P, join}・つなぐテープを選んでいるとき
 const curLs = () => CUR ? audioOf(CUR) : [];
 const liveLs = () => curLs().filter(a => !mutes(CUR ? CUR.id : "").has(a.id));
 const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, o: a.o - P * 1000, tid: a.id, lg: a.g}));   // いまの位置から流す
-const GAP = .3;   // つなぐときの間（秒）
-const joinLs = () => { const jt = draft && draft.join && items.get(draft.join); return jt ? audioOf(jt).map(a => ({...a, o: a.o + Math.round(draft.P * 1000)})) : []; };
-const hasDraft = () => !!(draft && (draft.snd || draft.join));
+const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep));
 function openView(id) {
   $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
-  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; CUR = it; PH = 0;
+  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0;
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
   const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [], t = it ? titleOf(it) : "";
@@ -635,17 +636,18 @@ function openView(id) {
     <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it ? ib("share", "share", "共有") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
-    <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><div id="jms" class="jms"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
     <p class="hint" id="hint"></p>
     <div class="tp" id="tp"></div>
     <div id="pick"></div>
+    <div id="links"></div>
     ${kids.length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
   </div>`;
   drawTape(); drawRec();
 }
 function redrawOpen() { if (CUR && $("lanes") && !recState) drawTape(); }
 function drawTape() {   // 声の横棒（名前・ひと言）。押すと、その声を止める・鳴らす（自分の画面だけ）
-  const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd, jl = joinLs();
+  const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd, jl = [];
   const D = Math.max(1, endOf(ls), d ? draft.P + d.d : 0, endOf(jl), recState ? PH + 5 : 0);
   const pos = a => `left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%`;
   const lab = a => { const n = a.fl ? "それまでの声" : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
@@ -658,13 +660,8 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
-  // つないだところ：鎖のしるしと点線。押すと、つないだ元のテープへ
-  const js = CUR ? joinsOf(CUR) : [], LH = el.offsetHeight + 4, jx = (o, inner, cls) => `<i class="jline${cls}" style="left:${(o / 1000 / D * 100).toFixed(2)}%;top:-${LH}px;height:${LH + 4}px"></i>${inner}`;
-  $("jms").innerHTML = js.map(j => jx(j.o, `<button class="jm" data-open="${j.id}" aria-label="ここでつないだテープへ" style="left:${(j.o / 1000 / D * 100).toFixed(2)}%">${P.chain}</button>`, "")).join("")
-    + (draft && draft.join ? jx(draft.P * 1000, `<span class="jm new" style="left:${(draft.P / D * 100).toFixed(2)}%">${P.chain}</span>`, " new") : "");
-  $("jms").hidden = !js.length && !(draft && draft.join);
   const pks = peopleOf([...ls, ...jl]); $("ppl").innerHTML = pks.slice(0, 16).map(pk => whoBtn(pk, "fc mid")).join("") + (pks.length > 16 ? `<span class="more1">+${pks.length - 16}</span>` : "");
-  el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
+  drawLinks(); el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
 }
 function setPH(v) {
   const el = $("lanes"); if (!el) { PH = Math.max(0, v); return; } const D = +el.dataset.d || 1;
@@ -681,12 +678,15 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
   const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
     : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>`])
-    : draft && draft.join ? ["ok", "⛓ つなぐ準備ができました。<b>▶</b> で聞いてみて、よければ <b>✓ つなぐ</b>"]
+    : draft && draft.link ? ["ok", `⛓ 「${esc(titleOf(items.get(draft.link)) || "名前のないテープ")}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>`]
+    : draft && draft.keep ? ["ok", `止めた声（${mutes(CUR.id).size}つ）を外して、残りの声だけの<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
     : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>`]
-    : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.j && !CUR.snd ? "つなぎました" : "送りました"}。だれでも聞けて、この上に録れます`])
-    : PICK ? ["", "⛓ このあとにつなぐテープを、下から選んでください"]
+    : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。だれでも聞けて、この上に録れます`])
+    : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
+    : LINKED ? ["ok", "⛓ つなぎました。下の「つながっているテープ」から行き来できます"]
     : !CUR ? ["", "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"]
-    : atEnd() ? ["", "<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>"]
+    : atEnd() ? ["", `<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>${nextOf(CUR.id).length ? "<small>このあとにつづくテープは、下の「つながっているテープ」に</small>" : ""}`]
+    : CUR && mutes(CUR.id).size ? ["", "<b>●</b> で、止めた声を外して録る。録らずに、止めた声を外したテープを残すなら <b>残す</b>"]
     : ["", `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。アイコンを押すと、その人のプロフィール</small>`];
   const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
@@ -695,22 +695,30 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
   const pl = cap(ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big"), PLAY ? "止める" : "聞く");
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
-  else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.join ? "やめる" : "録りなおす", "", "big"), draft.join ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.join ? "chain" : "send", draft.join ? "つなぐ" : "送る", SENDING ? "disabled" : "", "huge go"), draft.join ? "✓ つなぐ" : "✓ 送る")}`;
-  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
+  else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
+  else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
+  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${CUR && mutes(CUR.id).size ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
   if (!R && d) drawTape();
   drawPick(); hint();
 }
+function drawLinks() {   // つながっているテープ：この前・このあと（どちらも別のテープ。押すとそのテープへ）
+  const el = $("links"); if (!el) return; if (!CUR) { el.innerHTML = ""; return; }
+  const pv = prevOf(CUR.id), nx = nextOf(CUR.id), row = (id, l) => { const it = items.get(id); return it ? `<div class="lkr">${rowHTML(it)}<span class="lkby" title="つないだ人">${P.chain}${face(l.pk)}</span></div>` : ""; };
+  el.innerHTML = pv.length || nx.length ? `<h3 class="pkh">${P.chain}つながっているテープ</h3>
+    ${pv.length ? `<p class="lkh">この前</p><div class="list">${pv.map(l => row(l.a, l)).join("")}</div>` : ""}
+    ${nx.length ? `<p class="lkh">このあとにつづく</p><div class="list">${nx.map(l => row(l.b, l)).join("")}</div>` : ""}` : "";
+}
 function drawPick() {   // つなぐテープを選ぶ（このテープと、その元のテープはのぞく）
   const el = $("pick"); if (!el) return; if (!PICK || hasDraft() || recState) { el.innerHTML = ""; return; }
-  const up = new Set(); for (let x = CUR, n = 0; x && n < 5000; x = parentOf(x), n++) up.add(x.id);
+  const up = new Set(); for (let x = CUR, n = 0; x && n < 5000; x = parentOf(x), n++) up.add(x.id); for (const l of nextOf(CUR.id)) up.add(l.b);
   const list = leaves().filter(it => !up.has(it.id) && !S.hide[it.id]).slice(0, 200);
-  el.innerHTML = list.length ? `<h3 class="pkh">${P.chain}このあとにつなぐテープ</h3><div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`; el.scrollIntoView({block: "nearest", behavior: "smooth"});
+  el.innerHTML = list.length ? `<h3 class="pkh">${P.chain}このテープのあとにつづくテープ</h3><div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`; el.scrollIntoView({block: "nearest", behavior: "smooth"});
 }
 async function playFrom(P) {   // いまの位置から流す（録った声・つなぐテープがあれば、それも）。最後にいたら、はじめから
-  const d = draft && draft.snd, jl = joinLs(), end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0, endOf(jl)); if (P >= end - .05) P = 0;
-  const ls = [...lsFrom(liveLs(), P), ...lsFrom(jl, P)], b = d ? await draftBuf() : null; if (b) ls.push({b, g: 1, o: (draft.P - P) * 1000, tid: "draft", lg: 1});
+  const d = draft && draft.snd, end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0); if (P >= end - .05) P = 0;
+  const ls = lsFrom(liveLs(), P), b = d ? await draftBuf() : null; if (b) ls.push({b, g: 1, o: (draft.P - P) * 1000, tid: "draft", lg: 1});
   if (!ls.length) return; const t0 = await playMany(ls); if (!t0) return; PLAY = {P0: P, t0, end}; setPH(P); drawRec(); tick();
 }
 const stopAll = () => { stop(); PLAY = null; cancelAnimationFrame(raf); };
@@ -724,17 +732,23 @@ async function flatten(ls) {   // 前の声を、そのままの大きさで1本
   const r = await mixDown(ps, sr, 1, Math.ceil((spanOf(ps) + .05) * sr)), x = r.getChannelData(0);
   return {blob: await encode([x], sr), d: Math.max(.5, Math.round(x.length / sr * 10) / 10)};
 }
-async function post() {   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
+async function postLink() {   // ⛓ つなぐ：このテープのあとに、選んだテープがつづく（どちらのテープも変えない）
+  if (!CUR || !draft || !draft.link || SENDING) return; SENDING = true; drawRec();
+  await put(SK, KL, JSON.stringify({v: 6, a: CUR.id, b: draft.link}), [["e", CUR.id], ["e", draft.link]]);
+  SENDING = false; draft = null; LINKED = true; dirty = true; draw(); drawTape(); drawRec(); toast("⛓ つなぎました");
+}
+async function post() {
+  if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
   if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P;
   const o = {v: 6}; SENDING = true; drawRec();
   try {
     if (t) { const pk = t.pcm ? await packTake(t) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
-    else { o.j = draft.join; o.jo = Math.round(P * 1000); }
+    else if (!draft.keep) throw new Error("x");
     const w = clean(draft.w, WMAX); if (w) o.w = w;
-    if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = [...liveLs(), ...joinLs()]; if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
+    if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
   } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
-  const ev = await put(SK, KM, JSON.stringify(o), [...(par ? [["e", par.id]] : []), ...(o.j ? [["e", o.j]] : [])]);
-  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.j ? "⛓ つなぎました" : "✓ 送りました");
+  const ev = await put(SK, KM, JSON.stringify(o), par ? [["e", par.id]] : []);
+  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
 }
 async function share(id) {
   const url = location.href.split("#")[0] + "#" + id;
@@ -858,7 +872,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -891,7 +905,7 @@ function openInfo(first) {
     <h2 style="margin:0">recapp</h2>
     <p>声のテープです。登録も運営もありません。使い方は、3つだけ。</p>
     ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
-    ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。最後まで行くと出る <b>⇢</b> で、ほかのテープをあとに<b>つなぐ</b>こともできます")}
+    ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。<b>⛓ つなぐ</b>で、ほかのテープをこのテープのあとにつづくよう結べます（テープはそれぞれそのまま）。声の横棒を押して止め、<b>残す</b>を押すと、止めた声を外したテープを録らずに残せます")}
     ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
     <p><b>人はアイコンで</b>：声の頭や、テープの上に並ぶアイコンを押すと、その人のプロフィール。その人が録ったテープが並び、押した声が録られたテープがいちばん上に出ます（元をたどる）。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
     <p>右上の<b>名前</b>で、アイコンの写真と名前をきめられます（なくてもよい）。<b>パスキーで守る</b>と、ほかのブラウザ・機種でも同じあなたで使えます（前に使っていた人は、そこの「パスキーで戻る」）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
@@ -913,7 +927,7 @@ async function seedDemo() {
   let K = LS.get("seed6k", null); if (!Array.isArray(K) || K.length !== 8) { K = Array.from({length: 8}, () => Sig.newKey()); LS.set("seed6k", K); }   // 試しの人のかぎ（続きから入れても、同じ人のまま）
   const t0 = now() - 86400 * 3, h = 3600;
   let NOW = 0; const TOT = 18, done = LS.get("seed6p", []);   // 入れ終えたものは覚えておき、もう一度押したときは続きから
-  const put1 = async (k, at, o, kind = KM) => { const i = NOW++; if (done[i]) { toast(`試しを入れています ${NOW} / ${TOT}`); return done[i]; } const id = (await put(K[k], kind, JSON.stringify({v: 6, ...o}), o.on ? [["e", o.on], ...(o.j ? [["e", o.j]] : [])] : [], at)).id; done[i] = id; LS.set("seed6p", done); toast(`試しを入れています ${NOW} / ${TOT}`); dirty = true; draw(); return id; };
+  const put1 = async (k, at, o, kind = KM) => { const i = NOW++; if (done[i]) { toast(`試しを入れています ${NOW} / ${TOT}`); return done[i]; } const id = (await put(K[k], kind, JSON.stringify({v: 6, ...o}), o.on ? [["e", o.on]] : [], at)).id; done[i] = id; LS.set("seed6p", done); toast(`試しを入れています ${NOW} / ${TOT}`); dirty = true; draw(); return id; };
   const up = async (k, b, extra = {}) => { const r = await store(b, K[k]); return {u: r.u, x: r.x, m: r.m, t: b.type, ...extra}; };
   const MEL = [523, 587, 659, 784, 659, 587, 523, 0, 659, 784, 880, 784, 659, 587, 523, 0];
   try {
@@ -930,7 +944,7 @@ async function seedDemo() {
     const r1 = await put1(6, t0 + 86400 + h, {on: r0, snd: await up(6, await tone([392, 440, 392, 349], 4, "sine"), {d: 4, o: 4300})});
     const r2 = await put1(7, t0 + 86400 + h * 2, {on: r1, snd: await up(7, await tone([523, 494, 440, 392], 4, "sine"), {d: 4, o: 8600})});
     const r3 = await put1(5, t0 + 86400 + h * 3, {on: r2, snd: await up(5, await tone([262, 294, 330, 262], 4, "sine"), {d: 4, o: 12900})});
-    await put1(5, t0 + 86400 + h * 4, {on: r3, j: wh, jo: 17200, w: "今夜の1曲"});   // ラジオのあとに、口笛のテープをつなぐ
+    await put1(5, t0 + 86400 + h * 4, {a: r3, b: wh}, KL);   // ラジオのあとに、口笛のテープがつづく（別のテープのまま結ぶ）
   } catch (e) { toast("⚠ 途中で止まりました：" + ((e && e.message) || "置き場に置けませんでした") + "。もう一度押すと続きから入れます"); return; }
   LS.set("seed6", 1); dirty = true; draw(); toast("✓");
 }
@@ -946,20 +960,21 @@ document.addEventListener("click", async e => {
   else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); }
   else if (a === "new") openView("");
   else if (a === "up") openView(b.dataset.id);
-  else if (a === "play") { SENT = ""; playFrom(PH); }
+  else if (a === "play") { SENT = ""; LINKED = false; playFrom(PH); }
   else if (a === "stop") { stopAll(); drawRec(); }
   else if (a === "rec") { if (!S.seen) return; SENT = ""; await recHere(); }
   else if (a === "recstop") await recStop();
-  else if (a === "retake") { stopAll(); if (draft) PH = draft.join ? endOf(liveLs()) : draft.P; draft = null; drawTape(); drawRec(); }
+  else if (a === "retake") { stopAll(); if (draft && draft.snd) PH = draft.P; draft = null; drawTape(); drawRec(); }
+  else if (a === "keep") { if (!CUR || !mutes(CUR.id).size) return; stopAll(); SENT = ""; PICK = false; draft = {P: 0, keep: true}; drawTape(); drawRec(); }
   else if (a === "post") { b.disabled = true; try { await post(); } finally { b.disabled = false; } }
   else if (a === "src") { if (!recState && !hasDraft()) openView(b.dataset.id); }
-  else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); toast(m.has(x) ? "この声を止めました（もう一度押すと鳴ります）" : "この声を鳴らします"); if (PLAY) { const v = PH; stopAll(); playFrom(v); } }
+  else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); toast(m.has(x) ? "この声を止めました（もう一度押すと鳴ります）" : "この声を鳴らします"); if (PLAY) { const v = PH; stopAll(); playFrom(v); } else drawRec(); }
   else if (a === "share") share(id);
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
-  else if (a === "join") { stopAll(); SENT = ""; PICK = !PICK; if (PICK) setPH(endOf(curLs())); drawRec(); }
-  else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: endOf(liveLs()) + GAP, join: b.dataset.id}; setPH(draft.P); drawTape(); drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
+  else if (a === "join") { stopAll(); SENT = ""; LINKED = false; PICK = !PICK; drawRec(); }
+  else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: 0, link: b.dataset.id}; drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
   else if (a === "me") openWho(ME);
   else if (a === "who") { if (!recState && !hasDraft()) openWho(b.dataset.pk, b.dataset.src || ""); }
   else if (a === "pksave") { b.disabled = true; try { await passkeySave(); toast("✓ パスキーで守りました。ほかのブラウザでは「パスキーで戻る」"); openWho(ME); } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "守れませんでした")); } finally { b.disabled = false; } }
@@ -979,7 +994,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
   retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", mute: "この声を止める・鳴らす（自分の画面だけ。止めたまま録ると、この声を外した新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
-  close: "もどる", up: "前のテープ", info: "しくみ", src: "1本にする前のテープへ", join: "つなぐ：ほかのテープを、このテープのあとにつなぎます", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "プロフィール：この人が録ったテープ（この声が録られたテープがいちばん上）", saveme: "アイコンと名前をきめる"};
+  close: "もどる", up: "前のテープ", info: "しくみ", src: "1本にする前のテープへ", join: "つなぐ：このテープのあとに、ほかのテープがつづくように結びます（どちらのテープもそのまま）", keep: "残す：止めた声を外して、残りの声だけの新しいテープにします（録らずに）", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "プロフィール：この人が録ったテープ（この声が録られたテープがいちばん上）", saveme: "アイコンと名前をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
   const w = d.offsetWidth, h = d.offsetHeight; d.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px"; d.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px"; setTimeout(() => d.remove(), 3200); }
@@ -999,7 +1014,7 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
   else { const h = location.hash.slice(1); if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {ac, ME, who: pk => WHO.get(pk), draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
+window.__recapp = {ac, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
 </script>
 </body>
 </html>
