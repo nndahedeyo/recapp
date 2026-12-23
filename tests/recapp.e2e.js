@@ -8,6 +8,7 @@ let bad = 0; const check = (l, c, x) => { if (!c) bad++; console.log((c ? "OK  "
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (await fn()) return true; } catch (e) {} await sleep(100); } return false; }
 // 試しの音：和音とハイハット（いろいろな高さを含む、ふつうの曲に近い音）
+const LIVEAPP = process.env.APP === "live";   // 運用版（index.html）を試すとき：APP=live（目印は recapp）
 let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 function wav(sec, f0) { const sr = 48000, n = sr * sec, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
   const notes = [0, 3, 7, 5, 8, 2, 10, 4].map(k => f0 * 2 ** (k / 12));
@@ -70,7 +71,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   window.__db = (x, sr, a, b) => { let e = 0; for (let i = Math.round(a * sr); i < Math.round(b * sr); i++) e += x[i] * x[i]; return 10 * Math.log10(e / ((b - a) * sr) + 1e-20); }; };
 (async () => {
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
-  const U = "http://127.0.0.1:" + srv.address().port + "/test/";
+  const U = "http://127.0.0.1:" + srv.address().port + (LIVEAPP ? "/" : "/test/");
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
   async function dev(name, first, hash = "") {
     const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true}); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -256,6 +257,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   KC.c = {id: [1, 2, 3], user: [...Buffer.from("ab".repeat(32), "hex")]};
   const G2 = await dev("G2"); await G2.click('[data-act="me"]'); await G2.click('[data-act="pkrestore"]');
   check("控えのないパスキーでは戻らない（そのまま・理由を出す）", await until(() => H(G2, () => /控えが中継に見つかりません/.test(document.getElementById("toast").textContent)), 15000));
+  if (!LIVEAPP) {   // 試しのテープはテスト版だけ
   // 10) 試しのテープ（止まったら続きから・二重に入れない）
   const F = await dev("F"); await H(F, () => { localStorage.setItem("recapp-test.seed5", "1"); localStorage.setItem("recapp-test.seedp", "[\"x\",\"y\"]"); });
   const nf = await H(F, () => window.__recapp.items.size);
@@ -263,6 +265,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
   check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー・ラジオのあとに口笛のテープがつづく）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); const r = all.find(i => i.w === "深夜ラジオ。続きをどうぞ"); let x = r; for (let k = 0; k < 5 && h.kidsOf(x.id).length; k++) x = h.kidsOf(x.id)[0]; return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2) && h.nextOf(x.id).length === 1 && h.who(all.find(i => i.w === "深夜ラジオ。続きをどうぞ").pk).n === "DJよる" && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
+  } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);

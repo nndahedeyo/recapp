@@ -846,7 +846,7 @@ async function passkeySave() {
   const b = {v: 1, iv: b64u(iv), ct: b64u(ct)}; LS.set("kbak", b); LS.set("kbakAt", now()); await put(SK, KB, JSON.stringify(b), []);
 }
 const KBS = new Map();   // 中継から届いた封（その人のいちばん新しいもの）
-function askBackup(pk) { const s = JSON.stringify(["REQ", "kb", {kinds: [KB], authors: [pk], limit: 3}]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} }
+function askBackup(pk) { const s = JSON.stringify(["REQ", "kb", {kinds: [KB], authors: [pk], "#t": [NS], limit: 3}]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} }
 async function passkeyRestore(wait = 8000) {
   if (!passkeyOK()) throw new Error("この端末・ブラウザはパスキーに対応していません");
   const {cred, prf} = await prfGet(null); if (!prf) throw new Error("このパスキーでは戻せません（この端末は未対応）");
@@ -875,7 +875,7 @@ function dial(i, url, fails) {
   ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
-    if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
+    if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
     else if (d[0] === "EVENT" && d[2]) { if (d[1] === "all" || d[1] === "pg") { ws.pg.got++; ws.pg.min = Math.min(ws.pg.min, d[2].created_at || ws.pg.min); } await take(d[2]); later(); }
     else if (d[0] === "EOSE" && (d[1] === "all" || d[1] === "pg")) { if (d[1] === "pg") ws.send(JSON.stringify(["CLOSE", "pg"])); if (ws.pg.got >= 400 && ws.pg.n < 20) { ws.pg.n++; ws.pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: ws.pg.min - 1, limit: 500}])); } }
     else if (d[0] === "OK" && d[2] === true) { const n = S.out.length; S.out = S.out.filter(e => e.id !== d[1]); if (S.out.length !== n) { LS.set("out", S.out); showNet(); } }
