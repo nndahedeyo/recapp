@@ -120,7 +120,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("録っているあいだは「終わったら ■」", /終わったら ■/.test(await hint(A))); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
   check("録り終えると、緑の知らせ「✓ 録れました（長さ）。▶ で聞いてみて、よければ ✓ 送る」", /✓ 録れました（0:0\d）.*✓ 送る/.test(await hint(A)) && await H(A, () => document.getElementById("hint").classList.contains("ok")));
   check("ボタンの下に、何をするかが書いてある（録りなおす・聞く・✓ 送る）", await H(A, () => [...document.querySelectorAll("#tp .bt small")].map(x => x.textContent).join() === "録りなおす,聞く,✓ 送る"));
-  check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない・静かなところの雑音を消す）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし" && window.__lastTake.gate >= 6));
+  check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし"));
+  check("ひとりで録った音は、そのまま（雑音消し・切り落としをしない＝ぶつぎれにならない）", await H(A, () => { const T = window.__lastTake, d = window.__recapp.draft().snd.pcm; if (T.gate !== 0 || !T.raw || T.raw.length !== d.length) return false; for (let i = 0; i < d.length; i++) if (d[i] !== T.raw[i]) return false; return true; }), await H(A, () => JSON.stringify({g: window.__lastTake.gate})));
   const v1 = await send(A);
   check("聞く位置の赤い線は、動かすとついてくる", await H(A, () => { window.__recapp.setPH(0); const a = document.getElementById("head").style.left; window.__recapp.setPH(1); return parseFloat(a) === 0 && parseFloat(document.getElementById("head").style.left) > 10; }), await H(A, () => document.getElementById("head").style.left + " " + document.getElementById("lanes").dataset.d));
   check("送ると、緑の知らせ「✓ 送りました」", await until(() => H(A, () => /✓ 送りました/.test(document.getElementById("hint").textContent) && document.getElementById("hint").classList.contains("ok"))));
@@ -200,8 +201,10 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("送ると、4秒目から鳴る声になる", await H(C, c => Math.abs(window.__recapp.items.get(c).snd.o - 4000) <= 300, c2));
   // 7) 声を止めて ●：止めた声を外した、新しいテープ
   await H(C, a => location.hash = a, lb); await until(() => H(C, l => document.getElementById("sheet").dataset.view === l, lb));
-  await C.click(`#lanes [data-act="mute"][data-id="${lb}"]`);
-  check("横棒を押すと、その声が止まる（うすくなる）", await H(C, l => document.querySelector(`#lanes [data-id="${l}"]`).classList.contains("off"), lb));
+  await C.click(`#lanes [data-act="vsel"][data-id="${lb}"]`);
+  check("横棒を押すと、その声の調節が出る（止める・音量・響きの3つだけ）", await H(C, () => { const v = document.getElementById("vc"); return !v.hidden && !!v.querySelector('[data-act="vmute"]') && !!v.querySelector("#vg") && v.querySelectorAll('[data-act="vrv"]').length === 3 && v.querySelectorAll("button,input").length === 5; }));
+  await C.click('#vc [data-act="vmute"]');
+  check("止めるを押すと、その声が止まる（うすくなる）", await H(C, l => document.querySelector(`#lanes [data-id="${l}"]`).classList.contains("off"), lb));
   await H(C, () => { window.__simCfg = {spk: .02, mic: .01, bleed: .4}; window.__lastPlay = null; });
   await recFor(C, 3000);
   check("止めた声は、録るときに流さない", await H(C, () => window.__lastPlay && window.__lastPlay.n === 1));
@@ -224,15 +227,28 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("同じテープどうし・自分自身へのつながりは入れない", await H(C, async c => { const k = Sig.newKey(), t = Math.floor(Date.now() / 1000), m = (a, b) => Sig.signEvent({kind: 4162, created_at: t, tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, a, b})}, k); return !(await window.__take(await m(c, c))); }, c1));
   // 7c) 残す：声を選んで（止めて）、録らずに新しいテープとして残す（書き出しにあたる）
   await H(C, l => location.hash = l, lb); await until(() => H(C, l => document.getElementById("sheet").dataset.view === l, lb));
-  await H(C, l => { const m = window.__recapp.mutes(l); if (m.has(l)) document.querySelector(`#lanes [data-act="mute"][data-id="${l}"]`).click(); }, lb);
+  if (await H(C, l => window.__recapp.mutes(l).has(l), lb)) { await C.click(`#lanes [data-act="vsel"][data-id="${lb}"]`); await C.click('#vc [data-act="vmute"]'); await C.click(`#lanes [data-act="vsel"][data-id="${lb}"]`); }
   check("声を止めていないときは「残す」は出ない", await H(C, () => !document.querySelector('#tp [data-act="keep"]')));
-  await C.click(`#lanes [data-act="mute"][data-id="${a1}"]`);
+  await C.click(`#lanes [data-act="vsel"][data-id="${a1}"]`); await C.click('#vc [data-act="vmute"]');
   check("声を止めると「残す」が出て、案内に「録らずに…残すなら 残す」", await H(C, () => !!document.querySelector('#tp [data-act="keep"]') && /残すなら/.test(document.getElementById("hint").textContent)));
   await C.click('#tp [data-act="keep"]');
   check("残すを押すと、緑の知らせ「止めた声（1つ）を外して…新しいテープとして残します」と ↺ ▶ ✓ 残す・ひと言の欄", await H(C, () => /止めた声（1つ）を外して/.test(document.getElementById("hint").textContent) && [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && !!document.getElementById("dw")));
   await C.fill("#dw", "ベースだけ"); const upK = uploads.length;
   const kp = await send(C);
   check("✓ 残すで、止めた声を外した新しいテープ（録った声も置き場への送りもなし・音は元のまま）", await H(C, ([k, a, l]) => { const h = window.__recapp, it = h.items.get(k), ls = h.audioOf(it); return !it.snd && it.on === l && it.off.includes(a) && ls.length === 1 && ls[0].id === l && it.w === "ベースだけ" && /✓ 残しました/.test(document.getElementById("hint").textContent); }, [kp, a1, lb]) && uploads.length === upK);
+  // 7d) 声ごとの音量・響き：聞きながら変えられ、残すとテープに書く（音は送りなおさない）
+  await H(C, l => location.hash = l, lb); await until(() => H(C, l => document.getElementById("sheet").dataset.view === l, lb));
+  if (await H(C, l => window.__recapp.mutes(l).has(l), lb)) { await C.click(`#lanes [data-act="vsel"][data-id="${lb}"]`); await C.click('#vc [data-act="vmute"]'); await C.click(`#lanes [data-act="vsel"][data-id="${lb}"]`); }
+  await C.click(`#lanes [data-act="vsel"][data-id="${a1}"]`); if (await H(C, () => !!document.querySelector('#vc [data-act="vmute"].on'))) await C.click('#vc [data-act="vmute"]');
+  await C.evaluate(() => { const r = document.getElementById("vg"); r.value = "60"; r.dispatchEvent(new Event("input", {bubbles: true})); });
+  await C.click('#vc [data-act="vrv"][data-v="2"]');
+  if (process.env.SHOT) await C.screenshot({path: process.env.SHOT});
+  check("音量 60%・響き たっぷり にすると「残す」が出る", await H(C, () => document.getElementById("vgv").textContent === "60%" && !!document.querySelector('#vc [data-act="vrv"][data-v="2"].on') && !!document.querySelector('#tp [data-act="keep"]')));
+  await H(C, () => window.__lastPlay = null); await C.click('#tp [data-act="play"]'); await until(() => H(C, () => !!window.__lastPlay));
+  check("▶ で聞くと、その声だけ音量 0.6・響き たっぷり", await H(C, a => { const P = window.__lastPlay, i = P.xs.findIndex((x, k) => P.gains[k] === .6); return i >= 0 && P.rvs[i] === 2 && P.gains.filter(g => g === 1).length === P.n - 1; }, a1), await H(C, () => JSON.stringify(window.__lastPlay)));
+  await C.click('#tp [data-act="keep"]'); const upM = uploads.length; const km = await send(C);
+  check("残すと、音量・響きを書いたテープ（置き場への送りなし）。開くと同じ聞こえ方", await H(C, ([k, a]) => { const h = window.__recapp, it = h.items.get(k), v = h.audioOf(it).find(x => x.id === a); return !it.snd && it.mx[a] && it.mx[a][0] === .6 && it.mx[a][1] === 2 && v && v.g === .6 && v.rv === 2; }, [km, a1]) && uploads.length === upM);
+  check("おかしな音量・響き（10倍・ちがう印）は、範囲に収めるか入れない", await H(C, async ([l, a]) => { const k = Sig.newKey(), ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"], ["e", l]], content: JSON.stringify({v: 6, on: l, off: [], mx: {[a]: [10, 9], "<x>": [1, 1]}})}, k); await window.__take(ev); const it = window.__recapp.items.get(ev.id); return it && it.mx[a][0] === 2 && it.mx[a][1] === 2 && Object.keys(it.mx).length === 1; }, [lb, a1]));
   // 8) 深い重なり：前の声が8本あると、裏で1本にしてから録る
   const xs = []; for (let i = 0; i < 9; i++) { const body = wav(2, 150 + i * 20), x = crypto.createHash("sha256").update(body).digest("hex"); blobs.set(x, {body, type: "audio/wav"}); xs.push(x); }
   const deep = await H(A, async ({xs, a}) => { let on = a, at = window.__recapp.items.get(a).at; for (const x of xs) { const ev = await Sig.signEvent({kind: 4160, created_at: ++at, tags: [["t", "recapp-test"], ["e", on]], content: JSON.stringify({v: 6, on, snd: {u: "https://blossom.primal.net/" + x, x, m: ["https://blossom.primal.net"], d: 2, o: 0}})}, Sig.newKey()); await window.__take(ev); on = ev.id; } window.__recapp.draw(); return on; }, {xs, a: a1});
