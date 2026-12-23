@@ -17,13 +17,19 @@ function wav(sec, f0) { const sr = 48000, n = sr * sec, b = Buffer.alloc(44 + n 
 fs.writeFileSync("/tmp/hk_base.wav", wav(8, 196));
 fs.writeFileSync("/tmp/hk_base.wav", wav(8, 196));
 const FAIL = {on: false, after: 0};
-const store = [], blobs = new Map(), gets = new Map(), swap = new Set(); let uploads = [], realSockets = 0;
+const BL = /^https:\/\/(blossom\.primal\.net|blossom\.nostr\.build|blossom\.band|nostr\.download|cdn\.nostrcheck\.me)\//;   // まねの置き場
+const store = [], blobs = new Map(), gets = new Map(), swap = new Set(); let uploads = [], realSockets = 0; const puts = [], badAuth = [];
 const CORS = {"access-control-allow-origin": "*", "access-control-allow-methods": "PUT,GET,HEAD", "access-control-allow-headers": "*"};
 async function blossom(route) {
   const q = route.request(), u = new URL(q.url()), h = q.headers();
   if (q.method() === "OPTIONS") return route.fulfill({status: 204, headers: CORS});
+  if (q.method() === "PUT" && u.pathname === "/upload") {   // 置く許可を確かめる（本物の置き場と同じく：署名・kind 24242・この置き場あての server・指紋）
+    let ev = null; try { ev = JSON.parse(Buffer.from(String(h.authorization || "").replace(/^Nostr /, ""), "base64").toString()); } catch (e) {}
+    const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex");
+    if (!ev || ev.kind !== 24242 || !tg("server").includes(u.host) || !tg("x").includes(x) || !tg("t").includes("upload")) { badAuth.push(u.host); return route.fulfill({status: 401, headers: {...CORS, "x-reason": "許可がない"}, body: ""}); }
+  }
   if (q.method() === "PUT" && u.pathname === "/upload" && FAIL.on && FAIL.after-- <= 0) return route.fulfill({status: 500, headers: {...CORS, "x-reason": "まねの故障"}, body: ""});
-  if (q.method() === "PUT" && u.pathname === "/upload") { const body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex"); blobs.set(x, {body, type: h["content-type"]}); uploads.push({x, n: body.length, type: h["content-type"]}); return route.fulfill({status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({url: `${u.origin}/${x}`, sha256: x})}); }
+  if (q.method() === "PUT" && u.pathname === "/upload") { const body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex"); if (!blobs.has(x)) uploads.push({x, n: body.length, type: h["content-type"]}); blobs.set(x, {body, type: h["content-type"]}); puts.push(u.host); return route.fulfill({status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({url: `${u.origin}/${x}`, sha256: x})}); }
   if (q.method() === "PUT") return route.fulfill({status: 200, contentType: "application/json", headers: CORS, body: "{}"});
   const x = u.pathname.slice(1, 65), b = blobs.get(x); gets.set(x, (gets.get(x) || 0) + 1);
   if (!b) return route.fulfill({status: 404, headers: CORS, body: ""});
@@ -75,8 +81,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
   async function dev(name, first, hash = "") {
     const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true}); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await c.routeWebSocket(/.*/, relay); await c.route(/^https:\/\/blossom\.(primal\.net|nostr\.build)\//, blossom);
-    await c.route(/^https?:\/\/(?!127\.0\.0\.1|blossom\.)/, r => { outside.push(name + " " + r.request().url()); r.fulfill({status: 404, body: ""}); });
+    await c.routeWebSocket(/.*/, relay); await c.route(BL, blossom);
+    await c.route(/^https?:\/\/(?!127\.0\.0\.1|blossom\.|nostr\.download|cdn\.nostrcheck\.me)/, r => { outside.push(name + " " + r.request().url()); r.fulfill({status: 404, body: ""}); });
     await c.exposeFunction("__kcSave", x => { KC.c = x; }); await c.exposeFunction("__kcGet", () => KC.c || null); await c.addInitScript(PKM);
     await c.addInitScript(SIM); await c.addInitScript(MEAS); if (!first) await c.addInitScript(() => { try { localStorage.setItem("recapp-test.seen", "1"); } catch (e) {} });
     const p = await c.newPage(); p.on("pageerror", e => errs.push(name + ": " + e.message)); await p.goto(U + hash); await p.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); return p;
@@ -262,7 +268,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const F = await dev("F"); await H(F, () => { localStorage.setItem("recapp-test.seed5", "1"); localStorage.setItem("recapp-test.seedp", "[\"x\",\"y\"]"); });
   const nf = await H(F, () => window.__recapp.items.size);
   FAIL.on = true; FAIL.after = 4; await F.click('[data-act="seed"]');
-  check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
+  check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（(?=.*blossom\.nostr\.build 500)(?=.*blossom\.band 500)(?=.*nostr\.download 500)(?=.*cdn\.nostrcheck\.me 500)(?=.*blossom\.primal\.net 500)/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
   check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー・ラジオのあとに口笛のテープがつづく）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); const r = all.find(i => i.w === "深夜ラジオ。続きをどうぞ"); let x = r; for (let k = 0; k < 5 && h.kidsOf(x.id).length; k++) x = h.kidsOf(x.id)[0]; return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2) && h.nextOf(x.id).length === 1 && h.who(all.find(i => i.w === "深夜ラジオ。続きをどうぞ").pk).n === "DJよる" && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
     // はじめからやり直す（テスト版だけ）：この端末のかぎ・名前・覚えていることを消して、はじめて開いたときに戻る
@@ -272,6 +278,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
     check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
+  check("置き場には、2つ同時に置く（写しが2つ）・置く許可はどれも通る（この置き場あての server を書く）", badAuth.length === 0 && uploads.every(u0 => puts.length >= 2) && await H(A, () => [...window.__recapp.items.values()].filter(i => i.snd && i.pk === window.__recapp.ME).every(i => i.snd.m.length === 2)));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);

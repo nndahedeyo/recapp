@@ -215,7 +215,7 @@ const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
-const STORES = ["https://blossom.primal.net", "https://blossom.nostr.build"];   // 置き場（はじめの1つに置き、もう1つへ写す）
+const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
@@ -450,7 +450,7 @@ async function recStop() {
   R.st.getTracks().forEach(t => t.stop()); stop(); session();
   R.busy = true; drawRec();
   let take = null; try { take = await alignTake(R); } catch (e) {}
-  recState = null; if (take && draft) { take.a = 0; take.b = 0; take.rv = false; draft.snd = take; } else toast("短すぎて録れませんでした"); drawRec();
+  recState = null; if (take && draft) { take.a = 0; take.b = 0; take.rv = false; draft.snd = take; take.pk = packTake(take).catch(() => null); } else toast("短すぎて録れませんでした"); drawRec();   // 聞きなおしているあいだに、置く形（Opus）にしておく（端末の中だけ。✓ を押したら置くだけ）
 }
 async function alignTake(R) {
   const B = R.blocks; if (!B.length) return null;
@@ -606,15 +606,19 @@ function limit(chs, sr, ceil) {   // 先読みつきのリミッター：山が�
 }
 // ---------- 置き場（Blossom）：この端末のかぎで署名した許可だけで置く ----------
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
-async function store(blob, sk) {
+async function store(blob, sk) {   // 2つの置き場へ同時に置き、先に置けたほうで進む（もう一方は少しだけ待つ）。だめなら次の2つへ
   const ab = await blob.arrayBuffer(), x = await sha256(ab), exp = String(now() + 900);
-  const auth = async () => "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp に置く", tags: [["t", "upload"], ["x", x], ["expiration", exp]]}, sk)));
-  let got = null, used = null; const why = [];
-  for (const s of STORES) { try { const r = await fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": await auth(), "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}}); if (!r.ok) { why.push(`${new URL(s).host} ${r.status}${r.headers.get("x-reason") ? " " + r.headers.get("x-reason").slice(0, 60) : ""}`); continue; } got = await r.json().catch(() => ({})); used = s; break; } catch (e) { why.push(`${new URL(s).host} つながらない`); } }
-  if (!used) throw new Error("置き場に置けませんでした（" + why.join("・") + "）");
-  const u = got && URLOK(String(got.url || "")) ? got.url : `${used}/${x}`, m = [used];
-  for (const s of STORES) if (s !== used) { try { const r = await fetch(s + "/mirror", {method: "PUT", body: JSON.stringify({url: u}), headers: {"Authorization": await auth(), "Content-Type": "application/json"}}); if (r.ok) m.push(s); } catch (e) {} }
-  return {u, x, m};
+  // 置く許可：どの置き場あてかを書く（BUD-11。書かないと断る置き場がある）。1つの署名をすべての置き場で使う
+  const auth = "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp に置く", tags: [["t", "upload"], ["x", x], ["expiration", exp], ...STORES.map(s => ["server", new URL(s).host])]}, sk)));
+  const why = [], ok = [], one = s => fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": auth, "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}})
+    .then(async r => { if (!r.ok) { why.push(`${new URL(s).host} ${r.status}`); return null; } const j = await r.json().catch(() => ({})); return {s, url: j && URLOK(String(j.url || "")) && String(j.url).includes(x) ? j.url : `${s}/${x}`}; }, () => { why.push(`${new URL(s).host} つながらない`); return null; });
+  for (let i = 0; i < STORES.length && !ok.length; i += 2) {
+    const ps = STORES.slice(i, i + 2).map(s => one(s).then(r => { if (r) ok.push(r); return r; }));
+    const first = await new Promise(res => { let n = ps.length; for (const p of ps) p.then(r => { if (r) res(r); else if (!--n) res(null); }); });
+    if (first && ps.length > 1) await Promise.race([Promise.all(ps), new Promise(r => setTimeout(r, 2500))]);   // もう一方も、少しだけ待つ（写しが2つあると消えにくい）
+  }
+  if (!ok.length) throw new Error("置き場に置けませんでした（" + why.join("・") + "）");
+  return {u: ok[0].url, x, m: ok.map(o => o.s)};
 }
 
 
@@ -644,6 +648,7 @@ function openView(id) {
     ${kids.length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
   </div>`;
   drawTape(); drawRec();
+  if (it) { const go = () => { if (CUR !== it) return; for (const a of curLs().slice(-24)) bufOf(a.snd).catch(() => {}); }; (window.requestIdleCallback || (f => setTimeout(f, 200)))(go); }   // 開いたら、声を先に取ってほどいておく（▶ がすぐ鳴る）
 }
 function redrawOpen() { if (CUR && $("lanes") && !recState) drawTape(); }
 function drawTape() {   // 声の横棒（名前・ひと言）。押すと、その声を止める・鳴らす（自分の画面だけ）
@@ -742,7 +747,7 @@ async function post() {
   if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P;
   const o = {v: 6}; SENDING = true; drawRec();
   try {
-    if (t) { const pk = t.pcm ? await packTake(t) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
+    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
     else if (!draft.keep) throw new Error("x");
     const w = clean(draft.w, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
