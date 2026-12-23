@@ -12,8 +12,8 @@ rep('<script src="../sig.js"></script>', '<script src="sig.js"></script>')
 rep('const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）', 'const NS = "recapp";                             // 運用版の目印（テスト版と混ざらない）')
 i = s.index('// ---------- テスト版だけ：試しのテープ ----------'); j = s.index('// ---------- 操作 ----------')
 s = s[:i] + s[j:]
-rep('  else if (a === "seed") seedDemo();\n', '')
-assert "recapp-test" not in s and "seedDemo" not in s
+rep('  else if (a === "seed") seedDemo();\n  else if (a === "reset") resetTest(b);\n', '')
+assert "recapp-test" not in s and "seedDemo" not in s and "resetTest" not in s
 (root / "index.html").write_text(s)
 shutil.copy(root / "test/rec.worklet.js", root / "rec.worklet.js")
 print("index.html を作りました")

@@ -265,6 +265,12 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（blossom\.primal\.net 500・blossom\.nostr\.build 500）/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
   check("もう一度押すと続きから入れ、二重に入れない（曲にいっしょ・続き・枝分かれ・ラジオのリレー・ラジオのあとに口笛のテープがつづく）", await until(() => H(F, n => { const h = window.__recapp, all = [...h.items.values()]; if (h.items.size !== n + 9) return false; const leaves = all.filter(i => !h.kidsOf(i.id).length).map(i => h.audioOf(i).length).sort(); const r = all.find(i => i.w === "深夜ラジオ。続きをどうぞ"); let x = r; for (let k = 0; k < 5 && h.kidsOf(x.id).length; k++) x = h.kidsOf(x.id)[0]; return all.some(i => h.kidsOf(i.id).length === 2) && leaves.includes(4) && leaves.includes(2) && h.nextOf(x.id).length === 1 && h.who(all.find(i => i.w === "深夜ラジオ。続きをどうぞ").pk).n === "DJよる" && all.some(i => i.w === "深夜ラジオ。続きをどうぞ"); }, nf), 25000));
+    // はじめからやり直す（テスト版だけ）：この端末のかぎ・名前・覚えていることを消して、はじめて開いたときに戻る
+    const me0 = await H(F, () => window.__recapp.ME);
+    await F.click('[data-act="reset"]');
+    check("はじめからやり直す：1回目は確かめるだけ（送った記録は残ると書く）", /送った記録は残ります/.test(await F.textContent('[data-act="reset"]')) && await H(F, m => window.__recapp.ME === m, me0));
+    await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
+    check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));

@@ -200,7 +200,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
   <header><h1>recapp <span class="tb">テスト版</span></h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
     <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="しくみ">i</button></header>
   <div class="list" id="list"></div>
-  <p class="seed">テスト版だけ：<button class="btn" style="padding:3px 10px;font-size:12px" data-act="seed">試しのテープを入れる</button></p>
+  <p class="seed">テスト版だけ：<button class="btn" style="padding:3px 10px;font-size:12px" data-act="seed">試しのテープを入れる</button> <button class="btn" style="padding:3px 10px;font-size:12px" data-act="reset">はじめからやり直す</button></p>
 </main>
 <button class="fab" data-act="new" aria-label="新しいテープ" style="background:var(--rec)">●</button>
 <div class="sheet" id="sheet" hidden></div>
@@ -921,6 +921,14 @@ async function tone(notes, sec, wave) {   // 試しの音を、この端末の�
   notes.forEach((f, i) => { if (!f) return; const t = i * step, o = c.createOscillator(), g = c.createGain(); o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.28, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + step * .95); o.connect(g).connect(c.destination); o.start(t); o.stop(t + step); });
   const b = await c.startRendering(); return wavOf([b.getChannelData(0)], sr);
 }
+let RST = 0;
+async function resetTest(b) {   // テスト版だけ：この端末のテスト版を、はじめて開いたときに戻す（かぎ・名前・覚えていること・取り置いた記録）。送った記録は中継に残る
+  if (Date.now() - RST > 5000) { RST = Date.now(); b.textContent = "もう一度押すと、はじめからに（送った記録は残ります）"; setTimeout(() => { if (b.isConnected) b.textContent = "はじめからやり直す"; }, 5000); return; }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(NS + ".")) localStorage.removeItem(k); } catch (e) {}
+  try { if (db) db.close(); } catch (e) {}
+  await new Promise(ok => { try { const r = indexedDB.deleteDatabase(NS); r.onsuccess = r.onerror = r.onblocked = () => ok(); } catch (e) { ok(); } });
+  location.replace(location.pathname);
+}
 async function seedDemo() {
   if (LS.get("seed6", 0)) return toast("✓");
   toast("…");
@@ -973,6 +981,7 @@ document.addEventListener("click", async e => {
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
+  else if (a === "reset") resetTest(b);
   else if (a === "join") { stopAll(); SENT = ""; LINKED = false; PICK = !PICK; drawRec(); }
   else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: 0, link: b.dataset.id}; drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
   else if (a === "me") openWho(ME);
