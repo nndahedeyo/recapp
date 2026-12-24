@@ -126,6 +126,30 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("聞く位置の赤い線は、動かすとついてくる", await H(A, () => { window.__recapp.setPH(0); const a = document.getElementById("head").style.left; window.__recapp.setPH(1); return parseFloat(a) === 0 && parseFloat(document.getElementById("head").style.left) > 10; }), await H(A, () => document.getElementById("head").style.left + " " + document.getElementById("lanes").dataset.d));
   check("送ると、緑の知らせ「✓ 送りました」", await until(() => H(A, () => /✓ 送りました/.test(document.getElementById("hint").textContent) && document.getElementById("hint").classList.contains("ok"))));
   check("送ると、そのテープが開く（声1本・0秒目から）。大きさは自動でそろう（-16 LUFS 前後・山 -1dB 以下）", await H(A, v => { const h = window.__recapp, it = h.items.get(v), P = window.__lastPack; return it && !it.on && h.audioOf(it).length === 1 && it.snd.o < 400 && Math.abs(P.L1 + 16) <= 1.5; }, v1) && uploads.some(u => u.type === "audio/webm"), JSON.stringify(await H(A, () => window.__lastPack)));
+  // 1b) ▶ と ■ は、どんなときも、すぐ・確かに効く
+  const pstate = () => H(A, () => ({b: [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join(), n: window.__recapp.playing(), p: window.__recapp.play(), t: document.getElementById("toast").textContent, ph: window.__recapp.ph()}));
+  await H(A, () => window.__recapp.setPH(0)); await A.click('#tp [data-act="play"]');
+  check("▶ を押すと、すぐ ■ にかわる（読み込み中も ■ で止められる）", (await pstate()).b.startsWith("stop"));
+  await until(() => H(A, () => window.__recapp.play()));
+  const ph1 = (await pstate()).ph; await sleep(600);
+  check("鳴りはじめると、赤い線が進む", (await pstate()).ph > ph1 + .3, JSON.stringify(await pstate()));
+  await A.click('#tp [data-act="stop"]');
+  check("■ で、すぐ止まる（音も線も）", await H(A, () => !window.__recapp.play() && window.__recapp.playing() === 0 && !!document.querySelector('#tp [data-act="play"]')));
+  await H(A, () => { window.__recapp.setPH(0); const b = () => document.querySelector("#tp [data-act=play],#tp [data-act=stop]"); b().click(); b().click(); });
+  await sleep(1200);
+  check("▶ をすぐ2回押すと、止まったまま（2重に鳴らない・あとから鳴りださない）", await H(A, () => !window.__recapp.play() && window.__recapp.playing() === 0 && !!document.querySelector('#tp [data-act="play"]')));
+  await H(A, () => { const c = window.__recapp.ac(); c.suspend(); c.resume = () => new Promise(() => {}); });
+  const tHang = Date.now(); await A.click('#tp [data-act="play"]');
+  await until(() => H(A, () => !!document.querySelector('#tp [data-act="play"]') && /鳴らせません/.test(document.getElementById("toast").textContent)), 5000);
+  check("音の出口が止まったままでも、待ちつづけない（2秒ほどで ▶ にもどり、知らせる）", Date.now() - tHang < 3500, String(Date.now() - tHang));
+  const c0 = await A.evaluateHandle(() => window.__recapp.ac()); await A.click('#tp [data-act="play"]'); await until(() => H(A, () => window.__recapp.play()), 5000); await sleep(500);
+  check("もう一度 ▶ で、音の出口を作りなおして鳴る（線も進む）", await A.evaluate(c => window.__recapp.ac() !== c && window.__recapp.ac().state === "running" && window.__recapp.ph() > .2, c0));
+  await H(A, () => window.__recapp.ac().suspend()); const tFr = Date.now();
+  await until(() => H(A, () => !window.__recapp.play() && !!document.querySelector('#tp [data-act="play"]')), 5000);
+  check("鳴っている途中で時計が止まっても（電話・画面を消したなど）、2秒ほどで ▶ にもどり、知らせる", Date.now() - tFr < 3500 && /音が止まりました/.test((await pstate()).t), String(Date.now() - tFr));
+  await A.click('#tp [data-act="play"]'); await until(() => H(A, () => window.__recapp.play()), 5000); const ph2 = (await pstate()).ph; await sleep(500);
+  check("そのあと ▶ で、また鳴る", (await pstate()).ph > ph2 + .2);
+  await A.click('#tp [data-act="stop"]');
   await A.click('[data-act="close"]');
   // 2) 曲のテープ（8秒）を、ほかの人が送っておく
   const sb = fs.readFileSync("/tmp/hk_base.wav"), sx = crypto.createHash("sha256").update(sb).digest("hex"); blobs.set(sx, {body: sb, type: "audio/wav"});
