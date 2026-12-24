@@ -320,6 +320,12 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
     check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
+  { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
+    const N = await dev("N", true, "#" + v1);
+    check("リンクから来たはじめての人にも、まず注意が出る", /18歳未満/.test(await N.textContent("#sheet")));
+    await N.click('[data-act="first"]');
+    check("「はじめる」で、リンクのテープがそのまま開き、● で録れる", await until(() => H(N, v => document.getElementById("sheet").dataset.view === v && !!document.querySelector('#tp [data-act="rec"]') && location.hash === "#" + v, v1)));
+  }
   { // 1回の録音は10分まで。それを過ぎると区切って、送ってからつづきを録れる（試験では2秒にして確かめる）
     const G = await dev("G", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
     check("運用の録音は1回10分まで", /RECMAX = T\.recmax \|\| 600,/.test(fs.readFileSync(path.join(ROOT, LIVEAPP ? "index.html" : "test/index.html"), "utf8")));

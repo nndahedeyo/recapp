@@ -1032,7 +1032,7 @@ document.addEventListener("click", async e => {
   const a = b.dataset.act, id = $("sheet").dataset.view;
   if (a === "close") { if (recState) await recStop(); const bk = $("sheet").dataset.back; if (bk && items.has(bk) && !CUR) { $("sheet").dataset.back = ""; openView(bk); } else close(); }
   else if (a === "info") openInfo(false);
-  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); }
+  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); const h = LINK0; LINK0 = ""; openLink(h); }
   else if (a === "new") openView("");
   else if (a === "up") openView(b.dataset.id);
   else if (a === "play") { SENT = ""; LINKED = false; playFrom(PH); }
@@ -1084,13 +1084,15 @@ addEventListener("click", e => { if (LPDONE) { LPDONE = false; e.stopPropagation
 addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button]")) e.preventDefault(); });
 
 // ---------- はじめ ----------
+let LINK0 = "";   // はじめての人がリンクから来たとき：注意を読んだあと、そのテープを開く
+function openLink(h) { if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
 (async () => {
   await idb(); for (const ev of await loadAll()) await take(ev, true);
   for (const ev of S.out) await take(ev, true);
   draw(); showNet(); connect();
   { const b = LS.get("kbak", null); if (b && now() - LS.get("kbakAt", 0) > 7 * 86400) { LS.set("kbakAt", now()); put(SK, KB, JSON.stringify(b), []); } }   // 無料の中継は古いものを消すことがあるので、ときどき置き直す
-  if (!S.seen) openInfo(true);
-  else { const h = location.hash.slice(1); if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
+  if (!S.seen) { LINK0 = location.hash.slice(1); openInfo(true); }
+  else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
 window.__recapp = {ac, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
