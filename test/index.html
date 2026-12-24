@@ -430,15 +430,22 @@ function rvBus(c, dst) {   // 響きの部屋（その場で1つだけ作り、�
 function chain(c, p, dst) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.b; g.gain.value = p.g; s.connect(g); let last = g, pn = null, w = null; if (p.p && c.createStereoPanner) { pn = c.createStereoPanner(); pn.pan.value = p.p; g.connect(pn); last = pn; } last.connect(dst);
   if (p.rv != null) { w = c.createGain(); w.gain.value = RVW[p.rv | 0] || 0; g.connect(w).connect(rvBus(c, dst)); }   // 響きは、聞くときに足す（音そのものは変えないので、あとから変えられる）
   return {s, g, pn, w}; }
-function mixDown(ps, sr, ch, len) {   // いくつもの層を、1本の音に書き出す（端末の中だけで）
-  const oc = new OfflineAudioContext(ch, Math.max(1, len), sr);
-  for (const p of ps) chain(oc, p, oc.destination).s.start(Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000);
+const MONG = 2.8;   // 録るあいだ、流す音を約 9dB 大きく（iPhone は録るあいだ音量が通話の大きさに下がるため）。割れないよう、ゆるく押さえてから出す
+function monBus(c, dst) {   // 録るあいだの聞こえ方（同じものを、差し引くときの見本にも使う）
+  const g = c.createGain(), k = c.createDynamicsCompressor(), l = c.createDynamicsCompressor(); g.gain.value = MONG;
+  k.threshold.value = -20; k.knee.value = 10; k.ratio.value = 4; k.attack.value = .005; k.release.value = .2;
+  l.threshold.value = -3; l.knee.value = 0; l.ratio.value = 20; l.attack.value = .001; l.release.value = .1;
+  g.connect(k).connect(l).connect(dst); return g;
+}
+function mixDown(ps, sr, ch, len, mon) {   // いくつもの層を、1本の音に書き出す（端末の中だけで）
+  const oc = new OfflineAudioContext(ch, Math.max(1, len), sr), dst = mon ? monBus(oc, oc.destination) : oc.destination;
+  for (const p of ps) chain(oc, p, dst).s.start(Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000);
   return oc.startRendering();
 }
 let live = new Map();   // 流しているあいだも、音量と左右はすぐ効く
 function liveSet(tid, m) { for (const v of live.get(tid) || []) { v.n.g.gain.setTargetAtTime(m.on ? m.g : 0, v.n.g.context.currentTime, .02); if (v.n.w && m.rv != null) v.n.w.gain.setTargetAtTime(RVW[m.rv] || 0, v.n.w.context.currentTime, .05); } }   // 流しているあいだも、音量と響きはすぐ効く
 let PT = 0;   // 流す番号（あとから押したほう・止めたほうが勝つ）
-async function playMany(ls) {   // いくつもの層を、同じ時刻から重ねて流す
+async function playMany(ls, mon) {   // いくつもの層を、同じ時刻から重ねて流す（mon：録るあいだ。大きめに）
   stop(); const my = ++PT; if (!ls.length) return 0; let c = unlock(); if (!await running(c)) { c.__stuck = true; if (my === PT) toast("⚠ 音を鳴らせませんでした。もう一度 ▶ を"); return 0; }
   let n = 0; const tot = ls.filter(l => !l.b && !bufs.has(l.snd.x)).length;
   const bs = await Promise.all(ls.map(l => (l.b ? Promise.resolve(l.b) : bufOf(l.snd)).then(b => { if (tot > 2 && !l.b) toast(`音を読み込んでいます ${++n} / ${tot}`); return b; }).catch(() => null)));
@@ -450,10 +457,10 @@ async function playMany(ls) {   // いくつもの層を、同じ時刻から重
   const out = ps.length > MIXN ? [{b: await mixDown(ps, c.sampleRate, 2, Math.ceil(spanOf(ps) * c.sampleRate)), g: 1, o: 0}] : ps;
   if (my !== PT) return 0;
   const t0 = c.currentTime + .15;
-  live = new Map();
-  for (const p of out) { const n = chain(c, {...p, p: p.p || (out.length < ps.length ? 0 : 1e-6)}, c.destination); n.s.start(t0 + Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000); playing.push(n.s); if (p.tid && out === ps) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } }
-  nowMix = {t0, ps};
-  window.__lastPlay = {n: ps.length, srcs: out.length, gains: ps.map(p => p.g), rvs: ps.map(p => p.rv), pans: ps.map(p => p.p), xs: ps.map(p => p.x), offs: ps.map(p => p.o), t0, at: Date.now() + (t0 - c.currentTime) * 1000}; return t0;   // 試験で、何をどの音量でいつ流したかを確かめる
+  live = new Map(); const dst = mon ? monBus(c, c.destination) : c.destination;
+  for (const p of out) { const n = chain(c, {...p, p: p.p || (out.length < ps.length ? 0 : 1e-6)}, dst); n.s.start(t0 + Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000); playing.push(n.s); if (p.tid && out === ps) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } }
+  nowMix = {t0, ps, mon: !!mon};
+  window.__lastPlay = {mon: !!mon, n: ps.length, srcs: out.length, gains: ps.map(p => p.g), rvs: ps.map(p => p.rv), pans: ps.map(p => p.p), xs: ps.map(p => p.x), offs: ps.map(p => p.o), t0, at: Date.now() + (t0 - c.currentTime) * 1000}; return t0;   // 試験で、何をどの音量でいつ流したかを確かめる
 }
 // 録る：マイクの音を、流している音と同じ時計で受け取る。止めたら、始まりを自動で合わせ、マイクに入った流した音を差し引く
 let WK = null;
@@ -467,7 +474,7 @@ async function recStart(base) {
   const R = recState = {st, src, n, mute, blocks: [], sr: c.sampleRate, base, t0: 0};
   n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
   src.connect(n); n.connect(mute).connect(c.destination); drawRec();
-  const t0 = await playMany(base).catch(() => 0);
+  const t0 = await playMany(base, true).catch(() => 0);
   R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop(), RECMAX * 1000);
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
@@ -486,7 +493,7 @@ async function alignTake(R) {
   const n = F0 + len - T; if (n < sr * .3) return null;
   const y = new Float32Array(n); let o = F0 - T; for (const b of B) { for (let i = 0; i < b.d.length; i++) { const k = o + i; if (k >= 0 && k < n) y[k] = b.d[i]; } o += b.d.length; }
   const ps = R.mix ? R.mix.ps : [];
-  const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL)).getChannelData(0) : null;
+  const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL, R.mix.mon)).getChannelData(0) : null;
   let L = -1, how = "", z = 0;
   if (ref) { const f = await findLag(y, ref, MAXL, sr); z = f.z; if (f.ok) { L = f.L; how = "聞こえた音"; LS.set("lat", L / sr); } }
   if (!ps.length) { L = 0; how = "なし"; }   // 何も流していないときは、ずらさない
@@ -716,7 +723,7 @@ const cap = (btn, t) => `<span class="bt">${btn}<small>${t}</small></span>`;   /
 let HINT = ""; function hint() {   // いま何が起きたか・次に何をすればいいかを、ひと言で（できたことは緑、録っているあいだは赤）
   const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
-    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>`])
+    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
     : draft && draft.link ? ["ok", `⛓ 「${esc(titleOf(items.get(draft.link)) || "名前のないテープ")}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>`]
     : draft && draft.keep ? ["ok", `${mutes(CUR.id).size ? `止めた声（${mutes(CUR.id).size}つ）を外して、` : ""}いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
     : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>`]

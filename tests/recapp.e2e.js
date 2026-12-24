@@ -174,7 +174,9 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   await H(B, () => window.__recapp.setPH(0));
   // 4) はじめから ●：曲を流しながら録る＝いっしょに（スピーカーで）
   await H(B, () => { window.__simCfg = {spk: .03, mic: .015, bleed: .4}; window.__lastPlay = null; });
-  await B.click('[data-act="rec"]'); await until(() => H(B, () => !!window.__lastPlay)); await sleep(6000); await B.click('[data-act="recstop"]');
+  await B.click('[data-act="rec"]'); await until(() => H(B, () => !!window.__lastPlay)); await sleep(6000);
+  check("録るあいだは、流す音を大きめに（約 9dB・割れないよう押さえて）。小さいときの案内（音量ボタン・イヤホン）も出る", await H(B, () => window.__lastPlay.mon === true && /音量ボタン/.test(document.getElementById("hint").textContent)));
+  await B.click('[data-act="recstop"]');
   await until(() => H(B, () => !!document.querySelector('[data-act="post"]')), 30000);
   const r = await H(B, () => { const d = window.__recapp.draft().snd, T = window.__lastTake; return {how: T.how, on: __onset(d.pcm, d.sr), cut: __db(T.raw, d.sr, 2.0, 3.0) - __db(d.pcm, d.sr, 2.0, 3.0)}; });
   check("はじめから録ると、ずれを自動で合わせ（1ms 以内）、流れた曲を自動で差し引く（10dB 以上）", r.how === "聞こえた音" && Math.abs(r.on - .25) <= .001 && r.cut >= 10, JSON.stringify(r));
