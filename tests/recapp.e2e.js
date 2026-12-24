@@ -28,6 +28,12 @@ async function blossom(route) {
     const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex");
     if (!ev || ev.kind !== 24242 || !tg("server").includes(u.host) || !tg("x").includes(x) || !tg("t").includes("upload")) { badAuth.push(u.host); return route.fulfill({status: 401, headers: {...CORS, "x-reason": "許可がない"}, body: ""}); }
   }
+  if (q.method() === "DELETE") {   // 消す（BUD-02）：置いた本人の署名・kind 24242・t delete・この置き場あて・指紋
+    let ev = null; try { ev = JSON.parse(Buffer.from(String(h.authorization || "").replace(/^Nostr /, ""), "base64").toString()); } catch (e) {}
+    const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), x = u.pathname.slice(1, 65);
+    if (!ev || ev.kind !== 24242 || !tg("server").includes(u.host) || !tg("x").includes(x) || !tg("t").includes("delete")) { badDel.push(u.host); return route.fulfill({status: 401, headers: CORS, body: ""}); }
+    dels.push(u.host + "/" + x); blobs.delete(x); return route.fulfill({status: 200, headers: CORS, body: ""});
+  }
   if (q.method() === "PUT" && u.pathname === "/upload" && FAIL.on && FAIL.after-- <= 0) return route.fulfill({status: 500, headers: {...CORS, "x-reason": "まねの故障"}, body: ""});
   if (q.method() === "PUT" && u.pathname === "/upload") { const body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex"); if (!blobs.has(x)) uploads.push({x, n: body.length, type: h["content-type"]}); blobs.set(x, {body, type: h["content-type"]}); puts.push(u.host); return route.fulfill({status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({url: `${u.origin}/${x}`, sha256: x})}); }
   if (q.method() === "PUT") return route.fulfill({status: 200, contentType: "application/json", headers: CORS, body: "{}"});
@@ -35,13 +41,14 @@ async function blossom(route) {
   if (!b) return route.fulfill({status: 404, headers: CORS, body: ""});
   return route.fulfill({status: 200, headers: {...CORS, "content-type": b.type || "application/octet-stream"}, body: swap.has(x) ? Buffer.from("すりかえ") : b.body});
 }
-const subs = new Set();
+const subs = new Set(), dels = [], badDel = [];
 function relay(ws) {
   if (!/^wss:\/\/(relay\.damus\.io|nos\.lol|relay\.primal\.net)\/?$/.test(ws.url())) realSockets++;
   ws.onMessage(m => { const d = JSON.parse(m);
     if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
       for (const s0 of [...subs]) if (s0.ws === ws && s0.id === d[1]) subs.delete(s0);
       for (const e of store.filter(ok)) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok}); }
+    if (d[0] === "EVENT" && d[1].kind === 5) { const e = d[1], ids = (e.tags || []).filter(t => t[0] === "e").map(t => t[1]); for (let i = store.length - 1; i >= 0; i--) if (ids.includes(store[i].id) && store[i].pubkey === e.pubkey) store.splice(i, 1); }   // 中継も、本人の頼みなら消す（NIP-09）
     if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
 }
 // パスキーのまね（キーチェーンは試験の外に置き、ブラウザをまたいで同じものが出る）
@@ -98,7 +105,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const recFor = async (p, ms) => { await p.click('[data-act="rec"]'); await until(() => H(p, () => !!document.getElementById("mtr"))); await sleep(ms); await p.click('[data-act="recstop"]'); await until(() => H(p, () => !!document.querySelector('[data-act="post"]')), 30000); };
   const send = async p => { const n = await H(p, () => window.__recapp.items.size); await p.click('[data-act="post"]'); await until(() => H(p, n => window.__recapp.items.size === n + 1 && !!document.querySelector('[data-act="rec"]'), n), 30000); return view(p); };
   const A = await dev("A", true); const A_SK = await H(A, () => JSON.parse(localStorage.getItem("recapp-test.sk")));
-  check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /消せません/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
+  check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /残ることがあります/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
   check("しくみは「聞く・録る・送る」の3つだけを、順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /3つだけ/.test(t) && /聞く.*録る.*送る/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
   await A.click('[data-act="first"]');
   await A.click('[data-act="me"]');
@@ -355,11 +362,30 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await P1.click('[data-act="close"]'); const sf = await rec1(P1, "self"), evs = store.find(e => e.id === sf);
     check("自分だけで送ると、鍵のかかった中身で、共有のボタンがない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,z" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await H(P1, () => !document.querySelector('[data-act="share"]') && /自分だけ/.test(document.querySelector(".scb").textContent)));
     check("つぎに新しいテープを録るときは、前に選んだ範囲（自分だけ）から", await (async () => { await P1.click('[data-act="close"]'); await P1.click('[data-act="new"]'); await P1.click('[data-act="rec"]'); await until(() => H(P1, () => !!document.getElementById("mtr"))); await sleep(800); await P1.click('[data-act="recstop"]'); await until(() => H(P1, () => !!document.querySelector('#tp [data-act="post"]')), 30000); const v = await H(P1, () => document.querySelector('#tp [data-act="scope"].on').dataset.v); await P1.click('#tp [data-act="retake"]'); return v === "self"; })());
+    await P1.click('[data-act="close"]');
+    check("録りなおしたあとの ← で、ちゃんと閉じる", await H(P1, () => document.getElementById("sheet").hidden), await H(P1, () => document.getElementById("sheet").innerHTML.slice(0, 200)));
     // 同じかぎを戻した別の端末（パスキーで戻したのと同じ）：自分だけのテープも、作った非公開のテープも開ける（鍵の控えを自分だけの鍵で封じて置いてある）
     const sk1 = await H(P1, () => localStorage.getItem("recapp-test.sk"));
     const P3 = await dev("P3", false, "", new Function(`try { localStorage.setItem("recapp-test.sk", ${JSON.stringify(sk1)}); } catch (e) {}`));
     check("同じかぎの別の端末でも、自分だけのテープと、作った非公開のテープが開ける", await until(() => H(P3, ([a, b, c]) => { const I = window.__recapp.items; return I.has(a) && I.has(b) && I.has(c) && I.get(a).w === "ないしょの歌"; }, [sf, pv, c2]), 15000));
     check("ほかの人には、自分だけのテープは見えない", await H(P2, v => !window.__recapp.items.has(v), sf));
+    // 🗑 消す
+    const go = async (p, v) => { await H(p, v => location.hash = v, v); await until(() => H(p, v => document.getElementById("sheet").dataset.view === v, v)); };
+    await go(P1, c2);
+    check("ほかの人のテープには、消すボタンがない", await H(P1, () => !document.querySelector('[data-act="del"]')));
+    const fd = await H(P2, async c => Sig.signEvent({kind: 5, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"], ["e", c]], content: ""}, Sig.newKey()), c2); await H(P1, e => window.__take(e), fd);
+    check("ほかの人が消すように頼んでも、消えない", await H(P1, c => window.__recapp.items.has(c), c2));
+    await go(P1, pv); const pvx = await H(P1, v => window.__recapp.items.get(v).snd.x, pv);
+    await P1.click('[data-act="del"]');
+    check("🗑 は、1回目は確かめるだけ（もう一度押すと消す）", await H(P1, v => window.__recapp.items.has(v) && /もう一度/.test(document.getElementById("toast").textContent), pv));
+    await P1.click('[data-act="del"]');
+    check("2回目で消える：画面を閉じ、一覧からも消える", await until(() => H(P1, v => !window.__recapp.items.has(v) && document.getElementById("sheet").hidden && !document.querySelector(`#list [data-open="${v}"]`), pv)));
+    check("中継にも消すように頼み（本人の署名）、中継から消える", await until(() => store.every(e => e.id !== pv) && store.some(e => e.kind === 5 && e.pubkey === ev.pubkey && e.tags.some(t => t[0] === "e" && t[1] === pv))));
+    check("置き場にも、置いた2か所それぞれに、本人の許可で音を消すように頼み、消える", await until(() => dels.filter(d => d.endsWith("/" + pvx)).length === 2 && !blobs.has(pvx)) && badDel.length === 0, dels.join(" "));
+    check("ほかの人の画面からも消え、上に録った人のテープは、その人の声だけで残る", await until(() => H(P2, ([v, c]) => !window.__recapp.items.has(v) && window.__recapp.items.has(c) && window.__recapp.audioOf(window.__recapp.items.get(c)).length === 1, [pv, c2]), 10000));
+    check("同じかぎの別の端末からも消える", await until(() => H(P3, v => !window.__recapp.items.has(v), pv), 10000));
+    const P4 = await dev("P4", false, "#" + link.split("#")[1]);
+    check("あとから来た人には、消したテープは出てこない（リンクがあっても）", await sleep(1500).then(() => H(P4, v => !window.__recapp.items.has(v), pv)));
   }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);

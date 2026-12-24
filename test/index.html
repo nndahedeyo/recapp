@@ -130,6 +130,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .ib.ld svg{animation:ld 1s ease-in-out infinite}@keyframes ld{50%{opacity:.35}}
 .scp{flex:1 0 100%;display:flex;gap:6px;justify-content:center}.scp .vseg{display:inline-flex;align-items:center;gap:3px}.scp svg,.scb svg,.lck svg{width:13px;height:13px;fill:currentColor}
 .scb{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;color:var(--sub);margin-right:4px}.lck{position:absolute;right:2px;bottom:0;color:var(--sub)}
+.ib.on[data-act="del"]{background:var(--rec);color:#fff}
 .vc{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .vch{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0}.vch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub)}.vrow>span{width:3em;flex:none}.vrow input{flex:1;accent-color:var(--moss)}.vrow b{width:3.2em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -259,6 +260,7 @@ const P = {
   mk: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm13 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
   tape: '<svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zm2 2v10h16V7zm3.5 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm9 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 12.8h8v1.4H8z"/></svg>',
   chain: '<svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M9 3h6l1 1.5h4V7H4V4.5h4zM5.5 8.5h13l-1 12.5h-11zm4 2.5v7.5h1.8V11zm3.2 0v7.5h1.8V11z"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.5v11h-13V10zm2.5 0h5V7.5a2.5 2.5 0 0 0-5 0z"/></svg>',
   rv: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM6 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
 };
@@ -307,6 +309,7 @@ const SCOPES = {pub: "公開", priv: "非公開", self: "自分だけ"};
 function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
 let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
+function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
 function keep(ev) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").put(ev, ev.id); } catch (e) {} }
 function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { const r = db.transaction("ev").objectStore("ev").getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); } catch (e) { ok([]); } }); }
 
@@ -315,7 +318,7 @@ function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { co
 // つながり（別の記録）：{v:6, a:テープ, b:テープ}＝「a のあとに b がつづく」。テープの中身は変えず、別のテープとして結ぶ
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き」。ほかのテープをつなぐと、元のテープのあとにそのテープが続く
 // 名前：{v:6, n:名前, c:色(0-359), i:{u,x,m}アイコンの写真}（1人1つ。いちばん新しいものだけ使う）
-const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map();
+const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map(), DEL = new Map();   // DEL：消すように頼まれた記録（印 → 頼んだ人）
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
 const clean = (s, n) => String(s || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, n);
 function blobRef(s, needD) {   // 置き場の中身への指し示し（https・指紋・長さ）
@@ -336,10 +339,16 @@ function parseThing(ev, o, rid) {
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== 5) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await Sig.verifyEvent(ev))) return false;   // 署名と合わない記録は使わない
+  if (ev.kind === 5) {   // 消す：作った本人が頼んだものだけ、画面から外す（あとから届いても入れない）
+    seen.add(ev.id); let n = 0;
+    for (const t of (ev.tags || []).slice(0, 50)) if (t[0] === "e" && HEX.test(String(t[1]))) { DEL.set(t[1], ev.pubkey); const it = items.get(t[1]); if (it && it.pk === ev.pubkey) { items.delete(t[1]); unkeep(t[1]); n++; } for (const [k, l] of LINKS) if (l.id === t[1] && l.pk === ev.pubkey) { LINKS.delete(k); n++; } }
+    keep(ev); if (n) { iver++; dirty = true; if (CUR && !items.has(CUR.id)) close(); later(); } return true;
+  }
+  if (DEL.get(ev.id) === ev.pubkey) return false;
   const zt = (ev.tags || []).find(t => t[0] === "z"), rid = zt ? String(zt[1] || "") : "";
   if (zt && (!/^[0-9a-f]{32}$/.test(rid) || ev.kind === KP)) return false;
   if (ev.kind === KR && !rid) return false;
@@ -701,6 +710,20 @@ async function store(blob, sk) {   // 2つの置き場へ同時に置き、先�
   return {u: ok[0].url, x, m: ok.map(o => o.s)};
 }
 
+async function unstore(refs) {   // 置き場に、自分の置いた音を消すように頼む（BUD-02）。応じないところもある
+  const xs = refs.filter(r => r && r.m && r.m.length); if (!xs.length) return 0; const hosts = [...new Set(xs.flatMap(r => r.m))];
+  const auth = "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp から消す", tags: [["t", "delete"], ...xs.map(r => ["x", r.x]), ["expiration", String(now() + 900)], ...hosts.map(h => ["server", new URL(h).host])]}, SK)));
+  let n = 0; await Promise.all(xs.flatMap(r => r.m.map(h => fetch(`${h}/${r.x}`, {method: "DELETE", headers: {Authorization: auth}}).then(q => { if (q.ok) n++; }, () => {})))); return n;
+}
+let DELARM = "", DELT = 0;
+async function delTape(id) {   // 🗑 消す（自分のテープだけ）：中継に消すように頼み（NIP-09）、置き場に音を消すように頼み、画面から外す
+  const it = items.get(id); if (!it || it.pk !== ME) return;
+  if (DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度 🗑 を押すと、このテープを消します"); }
+  DELARM = ""; const refs = [it.snd, it.flat].filter(Boolean);
+  await put(SK, 5, "", [["e", id], ["k", String(KM)]]);
+  close(); const n = await unstore(refs).catch(() => 0);
+  toast(`🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
+}
 
 // ---------- テープ（ひとつの画面：声の横棒・いまの位置・▶・●） ----------
 const MUTE = new Map();   // 聞く人が止めた声（この端末の、いまだけ）
@@ -721,7 +744,7 @@ function openView(id) {
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
   const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [], t = it ? titleOf(it) : "";
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="テープ">
-    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${it ? (it.room === SELF ? "" : ib("share", "share", it.room ? "共有（非公開：リンクを送った人だけ）" : "共有")) + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
+    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${it ? (it.room === SELF ? "" : ib("share", "share", it.room ? "共有（非公開：リンクを送った人だけ）" : "共有")) + (it.pk === ME ? ib("del", "trash", "消す（自分のテープ）") : "") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
     <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
@@ -989,7 +1012,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -1008,9 +1031,9 @@ let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 const CAUTION = `<ul class="cau">
   <li><b>18歳未満の人は使わないでください。</b></li>
   <li><b>自分の声・自分で作った音か、使ってよいと許されているものだけ</b>を録ってください。ほかの人の曲を流しながら録ると、権利の問題になります。</li>
-  <li>送ったテープは、<b>だれでも聞いて、その上に録れます</b>。録られた記録は消えずに残ります。</li>
-  <li><b>一度送った記録は、だれにも消せません</b>（自分にも、このアプリにも）。名前・住所など、個人のことは話さないでください。</li>
-  <li>録音は、✓ を押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置き、だれでも聞けます。</li>
+  <li>送るときに、だれが聞けるかを選べます。<b>公開</b>はだれでも聞いて、その上に録れます。<b>非公開</b>は共有（⤴）でリンクを送った人だけ、<b>自分だけ</b>はあなただけ（どちらも、この端末で鍵をかけてから置きます。いつ・どのくらいの大きさのものを送ったかは、鍵をかけても見えます）。</li>
+  <li>自分のテープは <b>🗑 消す</b> で、中継と置き場に消すように頼めます。<b>ただし、残ることがあります</b>（頼みに応じないところ・聞いた人が保存したもの・ほかの人が自分のテープに1本にまとめた声）。名前・住所など、個人のことは話さないでください。</li>
+  <li>録音は、✓ を押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置きます。</li>
   <li>聞きたくないテープは <b>かくす</b> で、自分の画面ではぼかせます。</li>
   <li><b>違法なものや、人を傷つける使い方が目立つようになったときは、このアプリの公開をやめることがあります。</b>そのときも、記録は残ります。</li>
   <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません。知らせとして受け取ります）。</li>
@@ -1098,6 +1121,7 @@ document.addEventListener("click", async e => {
   else if (a === "vmute") { if (!CUR || !VSEL) return; const m = mutes(CUR.id), x = VSEL; if (m.has(x)) m.delete(x); else m.add(x); const t = tweaks(CUR.id).get(x), a0 = curLs().find(v => v.id === x) || {}; liveSet(x, {on: !m.has(x), g: t ? t[0] : a0.g || 1, rv: t ? t[1] : a0.rv || 0}); drawTape(); drawRec(); toast(m.has(x) ? "この声を止めました" : "この声を鳴らします"); }
   else if (a === "vrv") { if (!CUR || !VSEL) return; const t = tweaks(CUR.id).get(VSEL), a0 = curLs().find(v => v.id === VSEL) || {}; setTweak(VSEL, t ? t[0] : (a0.g == null ? 1 : a0.g), +b.dataset.v); drawVc(); drawRec(); }
   else if (a === "share") share(id);
+  else if (a === "del") { if (CUR) await delTape(CUR.id); }
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "seed") seedDemo();
