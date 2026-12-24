@@ -127,6 +127,13 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .lane{position:relative;background:var(--bg);border-radius:8px;padding:4px;display:block;width:72px;box-sizing:border-box}
 .lch{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;border-radius:50%;background:var(--moss);display:grid;place-items:center}
 .lch svg{width:14px;height:14px;fill:#fff}
+.ib.ld svg{animation:ld 1s ease-in-out infinite}@keyframes ld{50%{opacity:.35}}
+.vc{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.vch{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0}.vch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub)}.vrow>span{width:3em;flex:none}.vrow input{flex:1;accent-color:var(--moss)}.vrow b{width:3.2em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+.vbtn,.vseg{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.vbtn.on,.vseg.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.vbtn{justify-self:start}
+.ln.sel{outline:3px solid var(--ink);outline-offset:1px}
 .lkh{margin:6px 2px 4px;font-size:12.5px;color:var(--sub)}
 .lkr{position:relative}
 .lkby{position:absolute;right:10px;top:8px;display:inline-flex;align-items:center;gap:2px;pointer-events:none}
@@ -214,7 +221,7 @@ const T = window.HAKABA_TEST || {};
 const NS = "recapp";                             // 運用版の目印（テスト版と混ざらない）
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
-const STORES = ["https://blossom.primal.net", "https://blossom.nostr.build"];   // 置き場（はじめの1つに置き、もう1つへ写す）
+const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
@@ -282,8 +289,9 @@ function parseThing(ev) {
   const snd = o.snd ? blobRef(o.snd, true) : null; if (o.snd && !snd) return null;
   const flat = on && o.flat ? blobRef(o.flat, true) : null; if (on && o.flat && !flat) return null;
   const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && (HEX.test(x) || /^flat:[0-9a-f]{64}$/.test(x))))].slice(0, 40) : [];
-  if (!snd && !(on && (off.length || flat))) return null;   // テープには、録った声がある。声がないのは「残す」（元のテープから選んだ声だけ）のときだけ
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, w: clean(o.w, WMAX)};
+  const mx = {}; if (on && o.mx && typeof o.mx === "object") for (const [k, v] of Object.entries(o.mx).slice(0, 40)) if ((HEX.test(k) || /^flat:[0-9a-f]{64}$/.test(k)) && Array.isArray(v)) mx[k] = [Math.round(clamp(v[0], 0, 2, 1) * 20) / 20, clamp(v[1], 0, 2, 0) | 0];   // 声ごとの音量（0〜2倍）と響き（0〜2）
+  if (!snd && !(on && (off.length || flat || Object.keys(mx).length))) return null;
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX)};
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id)) return false;
@@ -329,8 +337,9 @@ function audioOf(it) {   // このテープの声（元のテープの声のう�
   const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : parentOf(x), n++) st.push(x);
   for (let i = st.length - 1; i >= 0; i--) {
     const x = st[i], p = parentOf(x);
-    const base = x.flat ? [{snd: x.flat, g: 1, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
-    AU.set(x.id, [...base, ...(x.snd ? [{snd: x.snd, g: 1, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
+    const base = x.flat ? [{snd: x.flat, g: 1, rv: 0, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
+    const mixed = base.map(a => x.mx[a.id] ? {...a, g: x.mx[a.id][0], rv: x.mx[a.id][1]} : a);   // このテープで決めた音量・響き
+    AU.set(x.id, [...mixed, ...(x.snd ? [{snd: x.snd, g: 1, rv: 0, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
   }
   return AU.get(it.id) || [];
 }
@@ -369,12 +378,20 @@ function drawMe() { const b = $("me"); if (!b) return; const me = ME, n = nameOf
 let AC = null; const bufs = new Map(), pend = new Map(); let bsz = 0, playing = [], recState = null, nowMix = null;
 const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)({latencyHint: "interactive"}));
 let UNL = false;
+function freshAC() {   // 止まってしまった音の出口を作りなおす（読み込んだ音はそのまま使える）
+  try { AC && AC.close().catch(() => {}); } catch (e) {} AC = null; WK = null; UNL = false; live = new Map(); return ac();
+}
 function unlock() {   // 押したその場で音の出口を開く（iPhone は、最初に押したときでないと鳴らない・消音スイッチでも音楽として鳴らす）
   try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) {}
+  if (AC && !recState && (AC.state === "closed" || AC.state === "interrupted" || AC.__stuck)) freshAC();   // 電話・ほかのアプリ・録音のあとで止まったままなら、押したその場で作りなおす
   const c = ac(); if (c.state !== "running") c.resume().catch(() => {});
   if (!UNL) { UNL = true; try { const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) {} }
   return c;
 }
+async function running(c) {   // 音の出口が動くのを待つ（待ちすぎない：1.5秒）
+  if (c.state === "running") return true; await Promise.race([c.resume().catch(() => {}), new Promise(z => setTimeout(z, 1500))]); return c.state === "running";
+}
+const within = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("時間切れ")), ms))]);
 addEventListener("pointerdown", () => { if (AC || document.querySelector("[data-act=play],[data-act=seq],[data-act=pdraft],[data-act=one]")) unlock(); }, {capture: true, passive: true});
 const BMAX = 24e6, MIXN = 16;   // 取り置く音は約100MBまで（古いものから手放す）。17層からは、先に1本にまとめて流す
 async function sha256(buf) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2, "0")).join(""); }
@@ -388,8 +405,8 @@ function bytesOf(ref) {   // 置き場から取り、指紋が合うときだけ
   if (rawP.has(ref.x)) return rawP.get(ref.x);
   const p = (async () => { await slot(); try {
     const urls = [ref.u, ...ref.m.filter(h => !ref.u.startsWith(h)).map(h => `${h}/${ref.x}`)];
-    for (const u of urls) { try { const r = await fetch(u, {referrerPolicy: "no-referrer", credentials: "omit"}); if (!r.ok) continue; const ab = await r.arrayBuffer(); if (await sha256(ab) !== ref.x) continue;
-      raw.set(ref.x, ab); rsz += ab.byteLength; for (const [k, v] of raw) { if (rsz <= 64e6 || k === ref.x) break; raw.delete(k); rsz -= v.byteLength; } return ab; } catch (e) {} }
+    for (const u of urls) { const ab0 = new AbortController(), tm = setTimeout(() => ab0.abort(), 30000); try { const r = await fetch(u, {referrerPolicy: "no-referrer", credentials: "omit", signal: ab0.signal}); if (!r.ok) continue; const ab = await r.arrayBuffer(); clearTimeout(tm); if (await sha256(ab) !== ref.x) continue;
+      raw.set(ref.x, ab); rsz += ab.byteLength; for (const [k, v] of raw) { if (rsz <= 64e6 || k === ref.x) break; raw.delete(k); rsz -= v.byteLength; } return ab; } catch (e) {} finally { clearTimeout(tm); } }   // 30秒で返事がなければ、次の置き場へ
     throw new Error("取れませんでした"); } finally { free(); rawP.delete(ref.x); } })();
   rawP.set(ref.x, p); return p;
 }
@@ -398,39 +415,57 @@ async function blobUrl(ref, type) { if (urlOf.has(ref.x)) return urlOf.get(ref.x
 function bufOf(snd) {   // 音：取って、ほどく。同じ音は一度だけ
   if (bufs.has(snd.x)) { const b = bufs.get(snd.x); bufs.delete(snd.x); bufs.set(snd.x, b); return Promise.resolve(b); }
   if (pend.has(snd.x)) return pend.get(snd.x);
-  const p = (async () => { try { const ab = await bytesOf(snd); const b = await ac().decodeAudioData(ab.slice(0)); hold(snd.x, b); return b; } finally { pend.delete(snd.x); } })();
+  const p = (async () => { try { const ab = await bytesOf(snd); const b = await within(ac().decodeAudioData(ab.slice(0)), 20000); hold(snd.x, b); return b; } finally { pend.delete(snd.x); } })();
   pend.set(snd.x, p); return p;
 }
 function stop() { for (const s of playing) try { s.stop(); } catch (e) {} playing = []; }
 const spanOf = ps => Math.max(0, ...ps.map(p => Math.max(0, p.o) / 1000 + p.b.duration - Math.max(0, -p.o) / 1000));
-function chain(c, p, dst) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.b; g.gain.value = p.g; s.connect(g); let last = g, pn = null; if (p.p && c.createStereoPanner) { pn = c.createStereoPanner(); pn.pan.value = p.p; g.connect(pn); last = pn; } last.connect(dst); return {s, g, pn}; }
-function mixDown(ps, sr, ch, len) {   // いくつもの層を、1本の音に書き出す（端末の中だけで）
-  const oc = new OfflineAudioContext(ch, Math.max(1, len), sr);
-  for (const p of ps) chain(oc, p, oc.destination).s.start(Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000);
+const RVW = [0, .14, .3];   // 響き：なし・少し・たっぷり（部屋の響きを足す量）
+function rvBus(c, dst) {   // 響きの部屋（その場で1つだけ作り、みんなで使う）
+  if (c.__rv && c.__rvd === dst) return c.__rv;
+  const T = 1.6, sr = c.sampleRate, ir = c.createBuffer(2, Math.round(T * sr), sr); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let z = 7 + k; for (let i = Math.round(.018 * sr); i < d.length; i++) { z = (z * 1103515245 + 12345) % 2147483648; d[i] = (z / 1073741824 - 1) * Math.exp(-i / (.36 * sr)); } }
+  const cv = c.createConvolver(), lp = c.createBiquadFilter(); cv.buffer = ir; lp.type = "lowpass"; lp.frequency.value = 5200; cv.connect(lp).connect(dst); c.__rv = cv; c.__rvd = dst; return cv;
+}
+function chain(c, p, dst) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.b; g.gain.value = p.g; s.connect(g); let last = g, pn = null, w = null; if (p.p && c.createStereoPanner) { pn = c.createStereoPanner(); pn.pan.value = p.p; g.connect(pn); last = pn; } last.connect(dst);
+  if (p.rv != null) { w = c.createGain(); w.gain.value = RVW[p.rv | 0] || 0; g.connect(w).connect(rvBus(c, dst)); }   // 響きは、聞くときに足す（音そのものは変えないので、あとから変えられる）
+  return {s, g, pn, w}; }
+const MONG = 2.8;   // 録るあいだ、流す音を約 9dB 大きく（iPhone は録るあいだ音量が通話の大きさに下がるため）。割れないよう、ゆるく押さえてから出す
+function monBus(c, dst) {   // 録るあいだの聞こえ方（同じものを、差し引くときの見本にも使う）
+  const g = c.createGain(), k = c.createDynamicsCompressor(), l = c.createDynamicsCompressor(); g.gain.value = MONG;
+  k.threshold.value = -20; k.knee.value = 10; k.ratio.value = 4; k.attack.value = .005; k.release.value = .2;
+  l.threshold.value = -3; l.knee.value = 0; l.ratio.value = 20; l.attack.value = .001; l.release.value = .1;
+  g.connect(k).connect(l).connect(dst); return g;
+}
+function mixDown(ps, sr, ch, len, mon) {   // いくつもの層を、1本の音に書き出す（端末の中だけで）
+  const oc = new OfflineAudioContext(ch, Math.max(1, len), sr), dst = mon ? monBus(oc, oc.destination) : oc.destination;
+  for (const p of ps) chain(oc, p, dst).s.start(Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000);
   return oc.startRendering();
 }
 let live = new Map();   // 流しているあいだも、音量と左右はすぐ効く
-function liveSet(tid, m) { for (const v of live.get(tid) || []) { v.n.g.gain.value = m.on ? v.lg * m.g : 0; if (v.n.pn) v.n.pn.pan.value = Math.max(-1, Math.min(1, v.lp + m.p)) || 1e-6; } }
-async function playMany(ls) {   // いくつもの層を、同じ時刻から重ねて流す
-  stop(); if (!ls.length) return 0; const c = unlock(); if (c.state !== "running") await c.resume().catch(() => {});
+function liveSet(tid, m) { for (const v of live.get(tid) || []) { v.n.g.gain.setTargetAtTime(m.on ? m.g : 0, v.n.g.context.currentTime, .02); if (v.n.w && m.rv != null) v.n.w.gain.setTargetAtTime(RVW[m.rv] || 0, v.n.w.context.currentTime, .05); } }   // 流しているあいだも、音量と響きはすぐ効く
+let PT = 0;   // 流す番号（あとから押したほう・止めたほうが勝つ）
+async function playMany(ls, mon) {   // いくつもの層を、同じ時刻から重ねて流す（mon：録るあいだ。大きめに）
+  stop(); const my = ++PT; if (!ls.length) return 0; let c = unlock(); if (!await running(c)) { c.__stuck = true; if (my === PT) toast("⚠ 音を鳴らせませんでした。もう一度 ▶ を"); return 0; }
   let n = 0; const tot = ls.filter(l => !l.b && !bufs.has(l.snd.x)).length;
   const bs = await Promise.all(ls.map(l => (l.b ? Promise.resolve(l.b) : bufOf(l.snd)).then(b => { if (tot > 2 && !l.b) toast(`音を読み込んでいます ${++n} / ${tot}`); return b; }).catch(() => null)));
-  const ps = ls.map((l, i) => ({b: bs[i], g: l.g, o: l.o || 0, p: l.p || 0, tid: l.tid, lg: l.lg, lp: l.lp, x: l.snd ? l.snd.x : "draft"})).filter(p => p.b);
+  if (my !== PT) return 0;
+  const ps = ls.map((l, i) => ({b: bs[i], g: l.g, rv: l.rv || 0, o: l.o || 0, p: l.p || 0, tid: l.tid, lg: l.lg, lp: l.lp, x: l.snd ? l.snd.x : "draft"})).filter(p => p.b);
   if (!ps.length) { toast("⚠ 置き場から音を取れませんでした（つながりを確かめて、もう一度）"); return 0; }
   if (ps.length < ls.length) toast(`⚠ ${ls.length - ps.length} つの音を取れませんでした`);
-  if (c.state !== "running") { toast("⚠ 音を鳴らせませんでした。もう一度 ▶ を"); return 0; }
+  if (c !== AC || !await running(c)) { c.__stuck = true; if (my === PT) toast("⚠ 音を鳴らせませんでした。もう一度 ▶ を"); return 0; }
   const out = ps.length > MIXN ? [{b: await mixDown(ps, c.sampleRate, 2, Math.ceil(spanOf(ps) * c.sampleRate)), g: 1, o: 0}] : ps;
+  if (my !== PT) return 0;
   const t0 = c.currentTime + .15;
-  live = new Map();
-  for (const p of out) { const n = chain(c, {...p, p: p.p || (out.length < ps.length ? 0 : 1e-6)}, c.destination); n.s.start(t0 + Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000); playing.push(n.s); if (p.tid && out === ps) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } }
-  nowMix = {t0, ps};
-  window.__lastPlay = {n: ps.length, srcs: out.length, gains: ps.map(p => p.g), pans: ps.map(p => p.p), xs: ps.map(p => p.x), offs: ps.map(p => p.o), t0, at: Date.now() + (t0 - c.currentTime) * 1000}; return t0;   // 試験で、何をどの音量でいつ流したかを確かめる
+  live = new Map(); const dst = mon ? monBus(c, c.destination) : c.destination;
+  for (const p of out) { const n = chain(c, {...p, p: p.p || (out.length < ps.length ? 0 : 1e-6)}, dst); n.s.start(t0 + Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000); playing.push(n.s); if (p.tid && out === ps) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } }
+  nowMix = {t0, ps, mon: !!mon};
+  window.__lastPlay = {mon: !!mon, n: ps.length, srcs: out.length, gains: ps.map(p => p.g), rvs: ps.map(p => p.rv), pans: ps.map(p => p.p), xs: ps.map(p => p.x), offs: ps.map(p => p.o), t0, at: Date.now() + (t0 - c.currentTime) * 1000}; return t0;   // 試験で、何をどの音量でいつ流したかを確かめる
 }
 // 録る：マイクの音を、流している音と同じ時計で受け取る。止めたら、始まりを自動で合わせ、マイクに入った流した音を差し引く
 let WK = null;
 async function recStart(base) {
   if (!navigator.mediaDevices || !window.AudioWorkletNode) return toast("この端末では録音できません");
-  const c = ac(); if (c.state === "suspended") await c.resume();
+  let c = unlock(); if (!await running(c)) { c = freshAC(); if (!await running(c)) { c.__stuck = true; return toast("⚠ 音の出口が開きませんでした。もう一度 ● を"); } }
   try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
   let st; try { st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); } catch (e) { session(); return toast("マイクを使えませんでした"); }
   try { if (!WK) WK = c.audioWorklet.addModule("rec.worklet.js"); await WK; } catch (e) { WK = null; st.getTracks().forEach(t => t.stop()); session(); return toast("この端末では録音できません"); }
@@ -438,7 +473,7 @@ async function recStart(base) {
   const R = recState = {st, src, n, mute, blocks: [], sr: c.sampleRate, base, t0: 0};
   n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
   src.connect(n); n.connect(mute).connect(c.destination); drawRec();
-  const t0 = await playMany(base).catch(() => 0);
+  const t0 = await playMany(base, true).catch(() => 0);
   R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop(), RECMAX * 1000);
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
@@ -449,7 +484,7 @@ async function recStop() {
   R.st.getTracks().forEach(t => t.stop()); stop(); session();
   R.busy = true; drawRec();
   let take = null; try { take = await alignTake(R); } catch (e) {}
-  recState = null; if (take && draft) { take.a = 0; take.b = 0; take.rv = false; draft.snd = take; } else toast("短すぎて録れませんでした"); drawRec();
+  recState = null; if (take && draft) { take.a = 0; take.b = 0; take.rv = false; draft.snd = take; take.pk = packTake(take).catch(() => null); } else toast("短すぎて録れませんでした"); drawRec();   // 聞きなおしているあいだに、置く形（Opus）にしておく（端末の中だけ。✓ を押したら置くだけ）
 }
 async function alignTake(R) {
   const B = R.blocks; if (!B.length) return null;
@@ -457,7 +492,7 @@ async function alignTake(R) {
   const n = F0 + len - T; if (n < sr * .3) return null;
   const y = new Float32Array(n); let o = F0 - T; for (const b of B) { for (let i = 0; i < b.d.length; i++) { const k = o + i; if (k >= 0 && k < n) y[k] = b.d[i]; } o += b.d.length; }
   const ps = R.mix ? R.mix.ps : [];
-  const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL)).getChannelData(0) : null;
+  const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL, R.mix.mon)).getChannelData(0) : null;
   let L = -1, how = "", z = 0;
   if (ref) { const f = await findLag(y, ref, MAXL, sr); z = f.z; if (f.ok) { L = f.L; how = "聞こえた音"; LS.set("lat", L / sr); } }
   if (!ps.length) { L = 0; how = "なし"; }   // 何も流していないときは、ずらさない
@@ -518,15 +553,14 @@ async function cancelLong(x, ref, sr) {   // 長い録音は12秒ずつ見積も
   for (let i = 0; i < x.length; i++) { e0 += x[i] * x[i]; e1 += out[i] * out[i]; }
   return e1 < e0 ? {x: out, red: 10 * Math.log10(e0 / Math.max(e1, 1e-20))} : null;
 }
-function quiet(x, sr, raw) {   // 声や音の入っていないところだけ、雑音を下げる（鳴っているところには触れない）。差し引いた残り（流した音の名残り）だけのところも静かとみる
+function quiet(x, sr, raw) {   // ふつうのボイスレコーダーと同じく、録った音はそのまま（削らない・切らない）。流しながら録ったときだけ、差し引いた残り（流した音の名残り）しかないところを、ゆっくり 10dB だけ下げる
+  if (!raw) return {x, db: 0};
   const F = Math.round(.01 * sr), nf = Math.floor(x.length / F); if (nf < 20) return {x, db: 0};
-  const e = new Float64Array(nf), own = new Uint8Array(nf).fill(1); for (let f = 0; f < nf; f++) { let v = 0, w = 0; for (let i = f * F; i < f * F + F; i++) { v += x[i] * x[i]; if (raw) w += raw[i] * raw[i]; } e[f] = Math.sqrt(v / F); if (raw && v < w * .1) own[f] = 0; }   // 差し引いて 10dB 以上減ったところは、流した音だけ
-  const srt = [...e].sort((a, b) => a - b), floor = srt[Math.floor(nf * .15)] + 1e-9, thr = Math.max(floor * 3.2, 1e-4);
-  if (srt[Math.floor(nf * .99)] < thr) return {x, db: 0};   // どこも鳴っていない録音は、そのまま
-  const on = new Uint8Array(nf), HOLD = 20, LOOK = 2; let h = 0;   // 鳴り終わりは 0.2秒待ち、鳴り始めは 0.02秒早めに開く
-  for (let f = 0; f < nf; f++) { if (e[f] > thr && own[f]) h = HOLD; else if (h > 0) h--; if (h > 0) for (let k = Math.max(0, f - LOOK); k <= f; k++) on[k] = 1; }
-  const G = 10 ** (-30 / 20), up = 1 / (.005 * sr), dn = 1 / (.08 * sr), y = new Float32Array(x.length); let g = 1, ein = 0, eout = 0;
-  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G; g = t > g ? Math.min(t, g + up) : Math.max(t, g - dn * (1 - G)); y[i] = x[i] * g; if (!on[f]) { ein += x[i] * x[i]; eout += y[i] * y[i]; } }
+  const res = new Uint8Array(nf); for (let f = 0; f < nf; f++) { let v = 0, w = 0; for (let i = f * F; i < f * F + F; i++) { v += x[i] * x[i]; w += raw[i] * raw[i]; } res[f] = v < w * .1 ? 1 : 0; }   // 差し引いて 10dB 以上減った＝流した音の名残りだけ
+  const on = new Uint8Array(nf), HOLD = 30; let h = 0; for (let f = nf - 1; f >= 0; f--) { if (!res[f]) h = HOLD; else if (h > 0) h--; on[f] = h > 0 || !res[f] ? 1 : 0; }   // 声の前後 0.3秒は触らない
+  for (let f = 0, k = 0; f < nf; f++) { if (!res[f]) k = HOLD; else if (k > 0) { k--; on[f] = 1; } }
+  const G = 10 ** (-10 / 20), rate = 1 / (.3 * sr), y = new Float32Array(x.length); let g = 1, ein = 0, eout = 0;
+  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G; g = t > g ? Math.min(t, g + rate) : Math.max(t, g - rate); y[i] = x[i] * g; if (!on[f]) { ein += x[i] * x[i]; eout += y[i] * y[i]; } }
   return {x: y, db: ein > 0 ? 10 * Math.log10(ein / Math.max(eout, 1e-20)) : 0};
 }
 const shift = (x, k) => k > 0 ? (() => { const o = new Float32Array(x.length + k); o.set(x, k); return o; })() : k < 0 ? x.subarray(-k) : x;
@@ -547,7 +581,7 @@ async function packTake(t) {   // 置く形にする：頭の無音は詰めて�
   let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i])); const th = Math.max(.003, pk * .0316);   // いちばん大きい音より 30dB 小さいところまでを「無音」とみる
   const F = Math.round(.01 * t.sr); let f = 0; while ((f + 1) * F < x.length) { let e = 0; for (let i = f * F; i < f * F + F; i++) e = Math.max(e, Math.abs(x[i])); if (e > th) break; f++; }
   const cut = Math.max(0, f * F - Math.round(.05 * t.sr)); if (cut > t.sr) { x = x.subarray(cut); o += Math.round(cut / t.sr * 1000); }   // 1秒より長い無音だけ詰める（ラジオのリレーのとき軽い）
-  x = Float32Array.from(x); const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-20, Math.min(20, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに
+  x = Float32Array.from(x); const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに（上げ下げは 12dB まで。部屋の雑音まで持ち上げない）
   const lim = limit([x], t.sr, 10 ** (-1 / 20)); window.__lastPack = {L0: Math.round(L0 * 10) / 10, L1: Math.round(lufs([x], t.sr) * 10) / 10, lim: Math.round(lim * 10) / 10};
   return {blob: await encode([x], t.sr), o, d: Math.max(.5, Math.round(x.length / t.sr * 10) / 10)};
 }
@@ -605,29 +639,37 @@ function limit(chs, sr, ceil) {   // 先読みつきのリミッター：山が�
 }
 // ---------- 置き場（Blossom）：この端末のかぎで署名した許可だけで置く ----------
 const b64 = s => btoa(unescape(encodeURIComponent(s)));
-async function store(blob, sk) {
+async function store(blob, sk) {   // 2つの置き場へ同時に置き、先に置けたほうで進む（もう一方は少しだけ待つ）。だめなら次の2つへ
   const ab = await blob.arrayBuffer(), x = await sha256(ab), exp = String(now() + 900);
-  const auth = async () => "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp に置く", tags: [["t", "upload"], ["x", x], ["expiration", exp]]}, sk)));
-  let got = null, used = null; const why = [];
-  for (const s of STORES) { try { const r = await fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": await auth(), "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}}); if (!r.ok) { why.push(`${new URL(s).host} ${r.status}${r.headers.get("x-reason") ? " " + r.headers.get("x-reason").slice(0, 60) : ""}`); continue; } got = await r.json().catch(() => ({})); used = s; break; } catch (e) { why.push(`${new URL(s).host} つながらない`); } }
-  if (!used) throw new Error("置き場に置けませんでした（" + why.join("・") + "）");
-  const u = got && URLOK(String(got.url || "")) ? got.url : `${used}/${x}`, m = [used];
-  for (const s of STORES) if (s !== used) { try { const r = await fetch(s + "/mirror", {method: "PUT", body: JSON.stringify({url: u}), headers: {"Authorization": await auth(), "Content-Type": "application/json"}}); if (r.ok) m.push(s); } catch (e) {} }
-  return {u, x, m};
+  // 置く許可：どの置き場あてかを書く（BUD-11。書かないと断る置き場がある）。1つの署名をすべての置き場で使う
+  const auth = "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp に置く", tags: [["t", "upload"], ["x", x], ["expiration", exp], ...STORES.map(s => ["server", new URL(s).host])]}, sk)));
+  const why = [], ok = [], one = s => fetch(s + "/upload", {method: "PUT", body: blob, headers: {"Authorization": auth, "Content-Type": blob.type || "application/octet-stream", "X-SHA-256": x}})
+    .then(async r => { if (!r.ok) { why.push(`${new URL(s).host} ${r.status}`); return null; } const j = await r.json().catch(() => ({})); return {s, url: j && URLOK(String(j.url || "")) && String(j.url).includes(x) ? j.url : `${s}/${x}`}; }, () => { why.push(`${new URL(s).host} つながらない`); return null; });
+  for (let i = 0; i < STORES.length && !ok.length; i += 2) {
+    const ps = STORES.slice(i, i + 2).map(s => one(s).then(r => { if (r) ok.push(r); return r; }));
+    const first = await new Promise(res => { let n = ps.length; for (const p of ps) p.then(r => { if (r) res(r); else if (!--n) res(null); }); });
+    if (first && ps.length > 1) await Promise.race([Promise.all(ps), new Promise(r => setTimeout(r, 2500))]);   // もう一方も、少しだけ待つ（写しが2つあると消えにくい）
+  }
+  if (!ok.length) throw new Error("置き場に置けませんでした（" + why.join("・") + "）");
+  return {u: ok[0].url, x, m: ok.map(o => o.s)};
 }
 
 
 // ---------- テープ（ひとつの画面：声の横棒・いまの位置・▶・●） ----------
 const MUTE = new Map();   // 聞く人が止めた声（この端末の、いまだけ）
 const mutes = id => MUTE.get(id) || (MUTE.set(id, new Set()), MUTE.get(id));
+const TWK = new Map();   // 聞く人が変えた音量・響き（この端末の、いまだけ。送る・残すとテープに書く）
+const tweaks = id => TWK.get(id) || (TWK.set(id, new Map()), TWK.get(id));
+const changed = () => !!CUR && (mutes(CUR.id).size > 0 || tweaks(CUR.id).size > 0);
+let VSEL = "";   // 調べている声
 let CUR = null, PH = 0, PLAY = null, draft = null, raf = 0, PICK = false, LINKED = false;   // draft：録った声 {P, snd}・つなぐテープ {link}・残す {keep}   // 開いているテープ・いまの位置（秒）・流しているあいだ・録った声 {P, snd} かつなぐテープ {P, join}・つなぐテープを選んでいるとき
 const curLs = () => CUR ? audioOf(CUR) : [];
-const liveLs = () => curLs().filter(a => !mutes(CUR ? CUR.id : "").has(a.id));
-const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, o: a.o - P * 1000, tid: a.id, lg: a.g}));   // いまの位置から流す
+const liveLs = () => { const id = CUR ? CUR.id : "", tw = tweaks(id); return curLs().filter(a => !mutes(id).has(a.id)).map(a => tw.has(a.id) ? {...a, g: tw.get(a.id)[0], rv: tw.get(a.id)[1]} : a); };
+const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o - P * 1000, tid: a.id, lg: a.g}));   // いまの位置から流す
 const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep));
 function openView(id) {
   $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
-  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0;
+  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = "";
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
   const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [], t = it ? titleOf(it) : "";
@@ -636,6 +678,7 @@ function openView(id) {
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
     <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <div class="vc" id="vc" hidden></div>
     <p class="hint" id="hint"></p>
     <div class="tp" id="tp"></div>
     <div id="pick"></div>
@@ -643,6 +686,7 @@ function openView(id) {
     ${kids.length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
   </div>`;
   drawTape(); drawRec();
+  if (it) { const go = () => { if (CUR !== it) return; for (const a of curLs().slice(-24)) bufOf(a.snd).catch(() => {}); }; (window.requestIdleCallback || (f => setTimeout(f, 200)))(go); }   // 開いたら、声を先に取ってほどいておく（▶ がすぐ鳴る）
 }
 function redrawOpen() { if (CUR && $("lanes") && !recState) drawTape(); }
 function drawTape() {   // 声の横棒（名前・ひと言）。押すと、その声を止める・鳴らす（自分の画面だけ）
@@ -654,13 +698,13 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   const av = (a, go) => { const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px))`;
     if (a.fl) return go && a.src ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="1本にする前のテープへ" style="${st}"><i class="fc" style="background:var(--sub)">…</i></button>` : `<span class="av here" aria-hidden="true" style="${st}"><i class="fc" style="background:var(--sub)">…</i></span>`;
     return go ? `<button class="av" data-act="who" data-pk="${a.pk}" data-src="${a.src}" aria-label="${esc(nameLabel(a.pk))}" style="${st}">${face(a.pk)}</button>` : `<span class="av here" aria-hidden="true" style="${st}">${face(a.pk)}</span>`; };
-  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}" data-act="mute" data-id="${a.id}" aria-pressed="${!mu.has(a.id)}" aria-label="この声を止める・鳴らす" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>${av(a, true)}`);
+  const rows = ls.map(a => `<button class="ln${mu.has(a.id) ? " off" : ""}${VSEL === a.id ? " sel" : ""}" data-act="vsel" data-id="${a.id}" aria-pressed="${VSEL === a.id}" aria-label="この声の音量・響き" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</button>${av(a, true)}`);
   for (const a of jl) rows.push(`<span class="ln jn" style="${pos(a)};background:${tint(a.pk)}">${lab(a)}</span>${av(a, false)}`);   // つなぐテープ（まだ送っていない）
   if (recState && !recState.busy) rows.push(`<span class="ln me" id="recln" style="left:${(draft.P / D * 100).toFixed(2)}%;width:0"></span>`);
   else if (d) rows.push(`<span class="ln me" style="left:${(draft.P / D * 100).toFixed(2)}%;width:${Math.max(1.5, d.d / D * 100).toFixed(2)}%"></span>`);
   el.innerHTML = rows.map(r => `<div class="row1">${r}</div>`).join("");
   const pks = peopleOf([...ls, ...jl]); $("ppl").innerHTML = pks.slice(0, 16).map(pk => whoBtn(pk, "fc mid")).join("") + (pks.length > 16 ? `<span class="more1">+${pks.length - 16}</span>` : "");
-  drawLinks(); el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
+  drawVc(); drawLinks(); el.dataset.d = D; $("ruler").setAttribute("aria-valuemax", D.toFixed(1)); $("len").textContent = secOf(D); setPH(PH);
 }
 function setPH(v) {
   const el = $("lanes"); if (!el) { PH = Math.max(0, v); return; } const D = +el.dataset.d || 1;
@@ -668,7 +712,9 @@ function setPH(v) {
   $("head").style.left = Math.min(100, PH / D * 100).toFixed(2) + "%"; $("pos").textContent = secOf(PH); $("ruler").setAttribute("aria-valuenow", PH.toFixed(1)); hint();
   const rl = $("recln"); if (rl) rl.style.width = Math.max(.5, (PH - draft.P) / D * 100).toFixed(2) + "%"; if (recState && PH > D - .05) drawTape();
 }
-function tick() { cancelAnimationFrame(raf); const go = () => { if (!PLAY && !recState) return; setPH(PLAY ? PLAY.P0 + (ac().currentTime - PLAY.t0) : PH); if (recState && !recState.busy) { const m = $("mtr"); if (m) { const pk = recState.peak || 0; m.firstChild.style.width = Math.min(100, Math.sqrt(pk) * 100) + "%"; m.classList.toggle("hot", pk > .9); } }
+let WD = null;   // 見張り：時計が進まなくなったら（電話・画面を消した・ほかのアプリ）、止めて、もう一度押せるようにする
+function tick() { cancelAnimationFrame(raf); WD = null; const go = () => { if (!PLAY && !recState) return;
+  const now = performance.now(), ct = ac().currentTime; if (!WD || now - WD.f > 400 || ct !== WD.ct) WD = {ct, at: now, f: now}; else { WD.f = now; if (now - WD.at > 1500 && !(recState && recState.busy)) { AC.__stuck = true; WD = null; if (recState) { recStop(); toast("⚠ 音の出口が止まったので、録るのを止めました"); } else { stopAll(); drawRec(); toast("⚠ 音が止まりました。もう一度 ▶ を"); } return; } } setPH(PLAY ? PLAY.P0 + (ac().currentTime - PLAY.t0) : PH); if (recState && !recState.busy) { const m = $("mtr"); if (m) { const pk = recState.peak || 0; m.firstChild.style.width = Math.min(100, Math.sqrt(pk) * 100) + "%"; m.classList.toggle("hot", pk > .9); } }
   if (PLAY && !recState && PH >= PLAY.end) { stopAll(); setPH(PLAY ? PLAY.end : PH); drawRec(); return; } raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); }
 const atEnd = () => !!CUR && !hasDraft() && PH >= endOf(curLs()) - .05;
 let SENT = "", SENDING = false;   // 送ったばかりのテープ・送っているあいだ
@@ -676,31 +722,44 @@ const cap = (btn, t) => `<span class="bt">${btn}<small>${t}</small></span>`;   /
 let HINT = ""; function hint() {   // いま何が起きたか・次に何をすればいいかを、ひと言で（できたことは緑、録っているあいだは赤）
   const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
-    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>`])
+    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
     : draft && draft.link ? ["ok", `⛓ 「${esc(titleOf(items.get(draft.link)) || "名前のないテープ")}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>`]
-    : draft && draft.keep ? ["ok", `止めた声（${mutes(CUR.id).size}つ）を外して、残りの声だけの<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
+    : draft && draft.keep ? ["ok", `${mutes(CUR.id).size ? `止めた声（${mutes(CUR.id).size}つ）を外して、` : ""}いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
     : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>`]
     : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。だれでも聞けて、この上に録れます`])
     : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
     : LINKED ? ["ok", "⛓ つなぎました。下の「つながっているテープ」から行き来できます"]
     : !CUR ? ["", "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"]
     : atEnd() ? ["", `<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>${nextOf(CUR.id).length ? "<small>このあとにつづくテープは、下の「つながっているテープ」に</small>" : ""}`]
-    : CUR && mutes(CUR.id).size ? ["", "<b>●</b> で、止めた声を外して録る。録らずに、止めた声を外したテープを残すなら <b>残す</b>"]
-    : ["", `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声だけ止まります。アイコンを押すと、その人のプロフィール</small>`];
+    : changed() ? ["", "<b>●</b> で、いまの聞こえ方のまま録る。録らずに、いまの聞こえ方のテープを残すなら <b>残す</b>"]
+    : ["", `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声の音量・響き・止める。アイコンを押すと、その人のプロフィール</small>`];
   const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
 function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つなぐ。録ったあと・選んだあとは ↺・▶・✓（ボタンの下に、何をするかを書く）
   const el = $("tp"); if (!el) return; const R = recState, d = hasDraft();
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
-  const pl = cap(ib(PLAY ? "stop" : "play", PLAY ? "stop" : "play", PLAY ? "止める" : "聞く", "", "big"), PLAY ? "止める" : "聞く");
+  const on = PLAY || LOADING, pl = cap(ib(on ? "stop" : "play", on ? "stop" : "play", on ? "止める" : "聞く", LOADING ? 'aria-busy="true"' : "", "big" + (LOADING ? " ld" : "")), LOADING ? "読み込み中" : on ? "止める" : "聞く");
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
   else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
   else if (d) el.innerHTML = `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
-  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${CUR && mutes(CUR.id).size ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
+  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
   if (!R && d) drawTape();
   drawPick(); hint();
+}
+function drawVc() {   // 選んだ声の調節：止める・音量・響き（3つだけ）
+  const el = $("vc"); if (!el) return; const a = VSEL && curLs().find(x => x.id === VSEL); if (!a || !CUR || recState || hasDraft()) { el.innerHTML = ""; el.hidden = true; return; }
+  const m = mutes(CUR.id).has(a.id), t = tweaks(CUR.id).get(a.id) || [a.g == null ? 1 : a.g, a.rv || 0], pc = Math.round(t[0] * 100);
+  el.hidden = false; el.innerHTML = `<span class="vch">${a.fl ? `<i class="fc" style="background:var(--sub)">…</i>` : face(a.pk)}<span>${a.fl ? "それまでの声" : esc(a.w || "この声")}</span></span>
+    <button class="vbtn${m ? " on" : ""}" data-act="vmute" aria-pressed="${m}">${m ? "止めています（押すと鳴る）" : "止める"}</button>
+    <label class="vrow"><span>音量</span><input type="range" id="vg" min="0" max="200" step="5" value="${pc}" aria-label="音量"${m ? " disabled" : ""}><b id="vgv">${pc}%</b></label>
+    <div class="vrow" role="radiogroup" aria-label="響き"><span>響き</span>${["なし", "少し", "たっぷり"].map((n, i) => `<button class="vseg${t[1] === i ? " on" : ""}" data-act="vrv" data-v="${i}" role="radio" aria-checked="${t[1] === i}"${m ? " disabled" : ""}>${n}</button>`).join("")}</div>`;
+}
+function setTweak(id, g, rv) {   // 元のテープと同じなら覚えない
+  const a = curLs().find(x => x.id === id); if (!a) return; const tw = tweaks(CUR.id), g0 = a.g == null ? 1 : a.g, r0 = a.rv || 0;
+  if (Math.abs(g - g0) < .001 && rv === r0) tw.delete(id); else tw.set(id, [g, rv]);
+  liveSet(id, {on: !mutes(CUR.id).has(id), g, rv});
 }
 function drawLinks() {   // つながっているテープ：この前・このあと（どちらも別のテープ。押すとそのテープへ）
   const el = $("links"); if (!el) return; if (!CUR) { el.innerHTML = ""; return; }
@@ -715,20 +774,28 @@ function drawPick() {   // つなぐテープを選ぶ（このテープと、�
   const list = leaves().filter(it => !up.has(it.id) && !S.hide[it.id]).slice(0, 200);
   el.innerHTML = list.length ? `<h3 class="pkh">${P.chain}このテープのあとにつづくテープ</h3><div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`; el.scrollIntoView({block: "nearest", behavior: "smooth"});
 }
+let LOADING = 0;   // ▶ を押してから鳴りはじめるまで（そのあいだも ■ で止められる）
 async function playFrom(P) {   // いまの位置から流す（録った声・つなぐテープがあれば、それも）。最後にいたら、はじめから
-  const d = draft && draft.snd, end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0); if (P >= end - .05) P = 0;
-  const ls = lsFrom(liveLs(), P), b = d ? await draftBuf() : null; if (b) ls.push({b, g: 1, o: (draft.P - P) * 1000, tid: "draft", lg: 1});
-  if (!ls.length) return; const t0 = await playMany(ls); if (!t0) return; PLAY = {P0: P, t0, end}; setPH(P); drawRec(); tick();
+  stopAll(); const my = LOADING = PT + 1e-3; drawRec();
+  try {
+    const d = draft && draft.snd, end = Math.max(endOf(liveLs()), d ? draft.P + d.d : 0); if (P >= end - .05) P = 0;
+    const b = d ? await draftBuf().catch(() => null) : null; if (LOADING !== my) return; const ls = lsFrom(liveLs(), P); if (b) ls.push({b, g: 1, o: (draft.P - P) * 1000, tid: "draft", lg: 1});
+    if (!ls.length) return; const t0 = await playMany(ls); if (!t0 || LOADING !== my) return; PLAY = {P0: P, t0, end}; setPH(P);
+  } finally { if (LOADING === my) { LOADING = 0; drawRec(); if (PLAY) tick(); } }
 }
-const stopAll = () => { stop(); PLAY = null; cancelAnimationFrame(raf); };
+const stopAll = () => { stop(); PT++; LOADING = 0; PLAY = null; cancelAnimationFrame(raf); };
 async function draftBuf() { const t = draft && draft.snd; if (!t) return null; const c = ac(); if (t.pcm) { const x = await takePcm(t), b = c.createBuffer(1, x.length, t.sr); b.copyToChannel(x, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
+let STARTING = false;
 async function recHere() {   // ● いまの位置から、いま聞こえている声を流しながら録る
+  if (STARTING || recState) return; STARTING = true; try { await recHere0(); } finally { STARTING = false; }
+}
+async function recHere0() {
   stopAll(); PICK = false; const P = PH; draft = {P, snd: null}; const base = lsFrom(liveLs(), P).filter(l => l.o + (l.snd.d || 0) * 1000 > 0);
   await recStart(base); if (!recState) { draft = null; drawRec(); return; } PLAY = {P0: P, t0: recState.t0, end: 1e9}; drawTape(); drawPick(); tick();
 }
 async function flatten(ls) {   // 前の声を、そのままの大きさで1本に（大きさはそろえない）
-  const bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: l.g, o: l.o || 0})), sr = 48000;
-  const r = await mixDown(ps, sr, 1, Math.ceil((spanOf(ps) + .05) * sr)), x = r.getChannelData(0);
+  const bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: l.g, rv: l.rv || 0, o: l.o || 0})), sr = 48000;
+  const r = await mixDown(ps, sr, 1, Math.ceil((spanOf(ps) + (ps.some(p => p.rv) ? 1.6 : .05)) * sr)), x = r.getChannelData(0);
   return {blob: await encode([x], sr), d: Math.max(.5, Math.round(x.length / sr * 10) / 10)};
 }
 async function postLink() {   // ⛓ つなぐ：このテープのあとに、選んだテープがつづく（どちらのテープも変えない）
@@ -741,10 +808,10 @@ async function post() {
   if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P;
   const o = {v: 6}; SENDING = true; drawRec();
   try {
-    if (t) { const pk = t.pcm ? await packTake(t) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
+    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : {blob: t.blob, o: 0, d: t.d}; const r = await store(pk.blob, SK); o.snd = {u: r.u, x: r.x, m: r.m, d: pk.d, o: Math.round(P * 1000) + pk.o, t: pk.blob.type}; }
     else if (!draft.keep) throw new Error("x");
     const w = clean(draft.w, WMAX); if (w) o.w = w;
-    if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; } }
+    if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await store(f.blob, SK); o.flat = {u: r2.u, x: r2.x, m: r2.m, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
   const ev = await put(SK, KM, JSON.stringify(o), par ? [["e", par.id]] : []);
   SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
@@ -930,10 +997,12 @@ document.addEventListener("click", async e => {
   else if (a === "rec") { if (!S.seen) return; SENT = ""; await recHere(); }
   else if (a === "recstop") await recStop();
   else if (a === "retake") { stopAll(); if (draft && draft.snd) PH = draft.P; draft = null; drawTape(); drawRec(); }
-  else if (a === "keep") { if (!CUR || !mutes(CUR.id).size) return; stopAll(); SENT = ""; PICK = false; draft = {P: 0, keep: true}; drawTape(); drawRec(); }
+  else if (a === "keep") { if (!changed()) return; stopAll(); SENT = ""; PICK = false; draft = {P: 0, keep: true}; drawTape(); drawRec(); }
   else if (a === "post") { b.disabled = true; try { await post(); } finally { b.disabled = false; } }
   else if (a === "src") { if (!recState && !hasDraft()) openView(b.dataset.id); }
-  else if (a === "mute") { if (recState || !CUR) return; const m = mutes(CUR.id), x = b.dataset.id; if (m.has(x)) m.delete(x); else m.add(x); b.classList.toggle("off", m.has(x)); b.setAttribute("aria-pressed", String(!m.has(x))); toast(m.has(x) ? "この声を止めました（もう一度押すと鳴ります）" : "この声を鳴らします"); if (PLAY) { const v = PH; stopAll(); playFrom(v); } else drawRec(); }
+  else if (a === "vsel") { if (recState || !CUR || hasDraft()) return; VSEL = VSEL === b.dataset.id ? "" : b.dataset.id; drawTape(); }
+  else if (a === "vmute") { if (!CUR || !VSEL) return; const m = mutes(CUR.id), x = VSEL; if (m.has(x)) m.delete(x); else m.add(x); const t = tweaks(CUR.id).get(x), a0 = curLs().find(v => v.id === x) || {}; liveSet(x, {on: !m.has(x), g: t ? t[0] : a0.g || 1, rv: t ? t[1] : a0.rv || 0}); drawTape(); drawRec(); toast(m.has(x) ? "この声を止めました" : "この声を鳴らします"); }
+  else if (a === "vrv") { if (!CUR || !VSEL) return; const t = tweaks(CUR.id).get(VSEL), a0 = curLs().find(v => v.id === VSEL) || {}; setTweak(VSEL, t ? t[0] : (a0.g == null ? 1 : a0.g), +b.dataset.v); drawVc(); drawRec(); }
   else if (a === "share") share(id);
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
@@ -945,7 +1014,8 @@ document.addEventListener("click", async e => {
   else if (a === "pkrestore") { b.disabled = true; try { const r = await passkeyRestore(); if (r === false) toast("✓ もう、そのあなたです"); else { toast("✓ 前のあなたに戻りました"); setTimeout(() => location.reload(), 600); } } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "戻せませんでした")); } finally { b.disabled = false; } }
   else if (a === "saveme") { b.disabled = true; try { await saveMe(); } finally { b.disabled = false; } }
 });
-document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value; });
+document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value;
+  if (e.target.id === "vg" && CUR && VSEL) { const t = tweaks(CUR.id).get(VSEL), a0 = curLs().find(v => v.id === VSEL) || {}; setTweak(VSEL, +e.target.value / 100, t ? t[1] : a0.rv || 0); $("vgv").textContent = e.target.value + "%"; if (!!$("tp").querySelector('[data-act="keep"]') !== changed()) drawRec(); } });
 // 上の帯：さわった位置へ（聞いているときは、そこから聞きなおす）
 let SCRUB = false; const scrubTo = x => { const r = $("ruler").getBoundingClientRect(), D = +$("lanes").dataset.d || 1; setPH(Math.max(0, Math.min(1, (x - r.left) / r.width)) * D); };
 const scrubEnd = () => { if (!SCRUB) return; SCRUB = false; if (PLAY) { const v = PH; stopAll(); playFrom(v); } else drawRec(); };
@@ -957,7 +1027,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
-  retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", mute: "この声を止める・鳴らす（自分の画面だけ。止めたまま録ると、この声を外した新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
+  retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", vsel: "この声の、止める・音量・響き（変えたまま録る・残すと、その聞こえ方の新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす",
   close: "もどる", up: "前のテープ", info: "しくみ", src: "1本にする前のテープへ", join: "つなぐ：このテープのあとに、ほかのテープがつづくように結びます（どちらのテープもそのまま）", keep: "残す：止めた声を外して、残りの声だけの新しいテープにします（録らずに）", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "プロフィール：この人が録ったテープ（この声が録られたテープがいちばん上）", saveme: "アイコンと名前をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
@@ -978,7 +1048,7 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
   else { const h = location.hash.slice(1); if (HEX.test(h)) { if (items.has(h)) openView(h); else WANT = h; } }
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {ac, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
+window.__recapp = {ac, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
 </script>
 </body>
 </html>
