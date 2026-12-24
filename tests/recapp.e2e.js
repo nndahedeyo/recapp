@@ -79,12 +79,12 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
   const U = "http://127.0.0.1:" + srv.address().port + (LIVEAPP ? "/" : "/test/");
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
-  async function dev(name, first, hash = "") {
+  async function dev(name, first, hash = "", init) {
     const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true}); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
     await c.routeWebSocket(/.*/, relay); await c.route(BL, blossom);
     await c.route(/^https?:\/\/(?!127\.0\.0\.1|blossom\.|nostr\.download|cdn\.nostrcheck\.me)/, r => { outside.push(name + " " + r.request().url()); r.fulfill({status: 404, body: ""}); });
     await c.exposeFunction("__kcSave", x => { KC.c = x; }); await c.exposeFunction("__kcGet", () => KC.c || null); await c.addInitScript(PKM);
-    await c.addInitScript(SIM); await c.addInitScript(MEAS); if (!first) await c.addInitScript(() => { try { localStorage.setItem("recapp-test.seen", "1"); } catch (e) {} });
+    await c.addInitScript(SIM); await c.addInitScript(MEAS); if (init) await c.addInitScript(init); if (!first) await c.addInitScript(() => { try { localStorage.setItem("recapp-test.seen", "1"); } catch (e) {} });
     const p = await c.newPage(); p.on("pageerror", e => errs.push(name + ": " + e.message)); await p.goto(U + hash); await p.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); return p;
   }
   const H = (p, f, a) => p.evaluate(f, a);
@@ -320,6 +320,12 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
     check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
+  { // 1回の録音は10分まで。それを過ぎると区切って、送ってからつづきを録れる（試験では2秒にして確かめる）
+    const G = await dev("G", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
+    check("運用の録音は1回10分まで", /RECMAX = T\.recmax \|\| 600,/.test(fs.readFileSync(path.join(ROOT, LIVEAPP ? "index.html" : "test/index.html"), "utf8")));
+    await H(G, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await G.click('[data-act="new"]'); await G.click('[data-act="rec"]');
+    check("決めた長さで、自分で区切る（✓ 送るが出て、送ってからつづきを録れると知らせる）", await until(() => H(G, () => !!document.querySelector('[data-act="post"]') && /分で区切りました/.test(document.getElementById("toast").textContent)), 15000));
+  }
   check("置き場には、2つ同時に置く（写しが2つ）・置く許可はどれも通る（この置き場あての server を書く）", badAuth.length === 0 && uploads.every(u0 => puts.length >= 2) && await H(A, () => [...window.__recapp.items.values()].filter(i => i.snd && i.pk === window.__recapp.ME).every(i => i.snd.m.length === 2)));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));

@@ -223,7 +223,7 @@ const NS = "recapp-test";                        // テスト版の目印（本�
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162;   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
-const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 300, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
+const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 600, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
@@ -475,7 +475,7 @@ async function recStart(base) {
   n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
   src.connect(n); n.connect(mute).connect(c.destination); drawRec();
   const t0 = await playMany(base, true).catch(() => 0);
-  R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop(), RECMAX * 1000);
+  R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop().then(() => toast(`${Math.round(RECMAX / 60)}分で区切りました。✓ 送ってから、つづきを ● で録れます`)), RECMAX * 1000);   // 1回は10分まで（置き場に置ける大きさに収める）
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
 async function recStop() {
