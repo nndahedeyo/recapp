@@ -39,7 +39,8 @@ const subs = new Set();
 function relay(ws) {
   if (!/^wss:\/\/(relay\.damus\.io|nos\.lol|relay\.primal\.net)\/?$/.test(ws.url())) realSockets++;
   ws.onMessage(m => { const d = JSON.parse(m);
-    if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f["#t"] || (e.tags || []).some(t => t[0] === "t" && f["#t"].includes(t[1])));
+    if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
+      for (const s0 of [...subs]) if (s0.ws === ws && s0.id === d[1]) subs.delete(s0);
       for (const e of store.filter(ok)) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok}); }
     if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
 }
@@ -120,7 +121,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("録っているあいだは「終わったら ■」", /終わったら ■/.test(await hint(A))); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
   check("録り終えると、緑の知らせ「✓ 録れました（長さ）。▶ で聞いてみて、よければ ✓ 送る」", /✓ 録れました（0:0\d）.*✓ 送る/.test(await hint(A)) && await H(A, () => document.getElementById("hint").classList.contains("ok")));
   check("ボタンの下に、何をするかが書いてある（録りなおす・聞く・✓ 送る）", await H(A, () => [...document.querySelectorAll("#tp .bt small")].map(x => x.textContent).join() === "録りなおす,聞く,✓ 送る"));
-  check("止めると ↺ ▶ ✓ だけ（流していないので、ずらさない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "retake,play,post" && window.__lastTake.how === "なし"));
+  check("止めると ↺ ▶ ✓ と、新しいテープなら だれが聞けるか（公開・非公開・自分だけ。はじめは公開）だけ（流していないので、ずらさない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "scope,scope,scope,retake,play,post" && document.querySelector('#tp [data-act="scope"].on').dataset.v === "pub" && window.__lastTake.how === "なし"));
   check("ひとりで録った音は、そのまま（雑音消し・切り落としをしない＝ぶつぎれにならない）", await H(A, () => { const T = window.__lastTake, d = window.__recapp.draft().snd.pcm; if (T.gate !== 0 || !T.raw || T.raw.length !== d.length) return false; for (let i = 0; i < d.length; i++) if (d[i] !== T.raw[i]) return false; return true; }), await H(A, () => JSON.stringify({g: window.__lastTake.gate})));
   const v1 = await send(A);
   check("聞く位置の赤い線は、動かすとついてくる", await H(A, () => { window.__recapp.setPH(0); const a = document.getElementById("head").style.left; window.__recapp.setPH(1); return parseFloat(a) === 0 && parseFloat(document.getElementById("head").style.left) > 10; }), await H(A, () => document.getElementById("head").style.left + " " + document.getElementById("lanes").dataset.d));
@@ -320,6 +321,46 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
     check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
+  { // 公開・非公開・自分だけ：非公開と自分だけは、ひと言も音も鍵をかけて置く。鍵はリンクの # の後ろだけ
+    const P1 = await dev("P1", false), P2 = await dev("P2", false);
+    const rec1 = async (p, scope) => { await p.click('[data-act="new"]'); await p.click('[data-act="rec"]'); await until(() => H(p, () => !!document.getElementById("mtr"))); await sleep(1500); await p.click('[data-act="recstop"]'); await until(() => H(p, () => !!document.querySelector('#tp [data-act="post"]')), 30000); if (scope) await p.click(`#tp [data-act="scope"][data-v="${scope}"]`); await p.fill("#dw", "ないしょの歌"); return send(p); };
+    await H(P1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
+    const up0 = uploads.length, pv = await rec1(P1, "priv");
+    const ev = store.find(e => e.id === pv), zr = (ev.tags.find(t => t[0] === "z") || [])[1];
+    check("非公開で送ると、記録の中身は鍵のかかった文字だけ（ひと言・音の場所も読めない）・どのテープの続きかも書かない", !!zr && !/ないしょ|snd|blossom|"w"/.test(ev.content) && Object.keys(JSON.parse(ev.content)).join() === "v,z" && !ev.tags.some(t => t[0] === "e"), ev.content.slice(0, 80));
+    const nb = uploads.slice(up0).map(u => blobs.get(u.x).body);
+    check("置き場に置く音も、鍵をかけた箱（MP4 の形・中身は音のファイルに見えない）", nb.length === 1 && nb.every(b => b.slice(4, 8).toString() === "ftyp" && !b.includes(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) && !b.includes(Buffer.from("RIFF")) && !b.includes(Buffer.from("OpusHead"))), String(nb.length));
+    check("非公開のテープの上には、鍵の印と「非公開」", await H(P1, () => /非公開/.test(document.querySelector(".scb").textContent)));
+    await H(P1, () => window.__recapp.setPH(0)); await P1.click('#tp [data-act="play"]');
+    check("送った人は、そのまま聞ける（取って、指紋を確かめ、端末で開く）", await until(() => H(P1, () => window.__recapp.play()), 10000)); await P1.click('#tp [data-act="stop"]');
+    await P1.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await P1.click('[data-act="share"]');
+    const link = await H(P1, () => window.__sh), lk = /#([0-9a-f]{64})-([A-Za-z0-9_-]{43})$/.exec(link || "");
+    check("共有のリンクには、テープの印のあとに鍵（# の後ろ）", !!lk && lk[1] === pv, link);
+    await sleep(800);
+    check("リンクを持たない人には、一覧にも出ず、開けない", await H(P2, v => !window.__recapp.items.has(v) && !document.querySelector(`#list [data-open="${v}"]`), pv));
+    await H(P2, h => location.hash = h, link.split("#")[1]);
+    check("リンクを開くと、そのテープが開き、アドレスからは鍵が消える", await until(() => H(P2, v => document.getElementById("sheet").dataset.view === v && location.hash === "#" + v && window.__recapp.items.get(v).w === "ないしょの歌", pv), 10000));
+    await H(P2, () => { window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}; window.__recapp.setPH(3); });
+    await P2.click('#tp [data-act="rec"]'); await until(() => H(P2, () => !!document.getElementById("mtr"))); await sleep(1200); await P2.click('[data-act="recstop"]'); await until(() => H(P2, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    check("非公開のテープの上に録るときは、範囲を選ばない（同じ非公開のまま）", await H(P2, () => !document.querySelector('#tp [data-act="scope"]')));
+    const c2 = await send(P2), ev2 = store.find(e => e.id === c2);
+    check("その上に録った声も、同じ鍵の非公開（鍵のかかった中身・同じ印）", (ev2.tags.find(t => t[0] === "z") || [])[1] === zr && Object.keys(JSON.parse(ev2.content)).join() === "v,z");
+    check("送った人にも、上に録られた新しいテープが届き、2つの声で聞ける", await until(() => H(P1, ([v, c]) => { const it = window.__recapp.items.get(c); return !!it && window.__recapp.parentOf(it) && window.__recapp.parentOf(it).id === v && window.__recapp.audioOf(it).length === 2; }, [pv, c2]), 10000));
+    check("リンクを持たない人（ほかの試しの端末）には、上に録ったテープも見えない", await H(A, ([v, c]) => !window.__recapp.items.has(v) && !window.__recapp.items.has(c), [pv, c2]));
+    // 鍵のない人が、非公開のテープの「続き」を公開で書いても、非公開の声は入らない
+    const fk = await H(A, async v => { const k = Sig.newKey(), e = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, on: v, off: [], mx: {}, w: "のぞき"})}, k); return e; }, pv);
+    await H(P1, e => window.__take(e), fk);
+    check("公開のテープから、非公開のテープを元にはできない（声が漏れない）", await H(P1, ([v, id]) => { const it = window.__recapp.items.get(id); return !it || !window.__recapp.parentOf(it); }, [pv, fk.id]));
+    // 自分だけ
+    await P1.click('[data-act="close"]'); const sf = await rec1(P1, "self"), evs = store.find(e => e.id === sf);
+    check("自分だけで送ると、鍵のかかった中身で、共有のボタンがない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,z" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await H(P1, () => !document.querySelector('[data-act="share"]') && /自分だけ/.test(document.querySelector(".scb").textContent)));
+    check("つぎに新しいテープを録るときは、前に選んだ範囲（自分だけ）から", await (async () => { await P1.click('[data-act="close"]'); await P1.click('[data-act="new"]'); await P1.click('[data-act="rec"]'); await until(() => H(P1, () => !!document.getElementById("mtr"))); await sleep(800); await P1.click('[data-act="recstop"]'); await until(() => H(P1, () => !!document.querySelector('#tp [data-act="post"]')), 30000); const v = await H(P1, () => document.querySelector('#tp [data-act="scope"].on').dataset.v); await P1.click('#tp [data-act="retake"]'); return v === "self"; })());
+    // 同じかぎを戻した別の端末（パスキーで戻したのと同じ）：自分だけのテープも、作った非公開のテープも開ける（鍵の控えを自分だけの鍵で封じて置いてある）
+    const sk1 = await H(P1, () => localStorage.getItem("recapp-test.sk"));
+    const P3 = await dev("P3", false, "", new Function(`try { localStorage.setItem("recapp-test.sk", ${JSON.stringify(sk1)}); } catch (e) {}`));
+    check("同じかぎの別の端末でも、自分だけのテープと、作った非公開のテープが開ける", await until(() => H(P3, ([a, b, c]) => { const I = window.__recapp.items; return I.has(a) && I.has(b) && I.has(c) && I.get(a).w === "ないしょの歌"; }, [sf, pv, c2]), 15000));
+    check("ほかの人には、自分だけのテープは見えない", await H(P2, v => !window.__recapp.items.has(v), sf));
+  }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);
     check("リンクから来たはじめての人にも、まず注意が出る", /18歳未満/.test(await N.textContent("#sheet")));
