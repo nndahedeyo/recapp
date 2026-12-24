@@ -76,6 +76,7 @@ const SIM = () => {
     C0.call(tap, spk); C0.call(spk, room); C0.call(room, bg); C0.call(bg, mix); C0.call(mix, mic); C0.call(mic, out);
     const nz = c.createBuffer(1, sr, sr), nd = nz.getChannelData(0); for (let i = 0; i < sr; i++) nd[i] = r() * .002; const ns = c.createBufferSource(); ns.buffer = nz; ns.loop = true; C0.call(ns, mix); S0.call(ns);
     c.__perf = w => { const pb = c.createBuffer(1, Math.round(6 * sr), sr), pd = pb.getChannelData(0); for (const t of [.25, .75, 1.25, 1.75, 3.25, 3.75, 4.25, 4.75]) for (let i = 0; i < .03 * sr; i++) pd[Math.round(t * sr) + i] = r() * .5; const p = c.createBufferSource(); p.buffer = pb; C0.call(p, mix); S0.call(p, w + k.spk + (k.late || 0)); };
+    if (k.tone) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(300, c.currentTime); o.frequency.exponentialRampToValueAtTime(2400, c.currentTime + 30); g.gain.value = k.tone; C0.call(o, g); C0.call(g, mix); o.start(); }   // 弾く人のかわりに、まっすぐな音（つなぎ目の乱れが分かるように）
     if (k.solo) c.__perf(c.currentTime + .3);
     return out.stream;
   };
@@ -386,6 +387,43 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("同じかぎの別の端末からも消える", await until(() => H(P3, v => !window.__recapp.items.has(v), pv), 10000));
     const P4 = await dev("P4", false, "#" + link.split("#")[1]);
     check("あとから来た人には、消したテープは出てこない（リンクがあっても）", await sleep(1500).then(() => H(P4, v => !window.__recapp.items.has(v), pv)));
+  }
+  { // 1分ずつに刻む（試験では2秒ずつ・先に待つのは1秒ぶん）：すぐ鳴りはじめ、途中からは近くだけ取り、つなぎ目は音が乱れない
+    const Q = await dev("Q", false, "", () => { window.HAKABA_TEST = {chunk: 2, win: 1000}; });
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, tone: .2});
+    const u0 = uploads.length; await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(7000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    const qv = await send(Q), qe = JSON.parse(store.find(e => e.id === qv).content), N = Math.ceil(qe.snd.d / 2 - 1e-6);
+    check("長い音は切れ端に刻んで置く（長さどおりの数・1つ目は記録の指紋と同じ・どれも置き場にある）", qe.snd.q === 2 && N >= 3 && qe.snd.c.length === N && qe.snd.c[0].x === qe.snd.x && qe.snd.c.every(c => blobs.has(c.x) && c.m.length >= 1) && uploads.length - u0 === N, JSON.stringify({d: qe.snd.d, n: qe.snd.c && qe.snd.c.length}));
+    const sn = await H(Q, async id => { const sr = window.__recapp.ac().sampleRate, y = await window.__recapp.render(id, sr), x = window.__lastPackX; let best = -1, bd = 0; for (let d = -1500; d < 1500; d++) { let s = 0; for (let i = 3000; i < 80000; i++) s += x[i] * y[i + d]; if (s > best) { best = s; bd = d; } }
+      const snr = (a, b) => { let e = 0, n = 0; for (let i = Math.max(0, a, -bd); i < b && i < x.length && i + bd < y.length; i++) { const r = y[i + bd] - x[i]; e += r * r; n += x[i] * x[i]; } return Math.round(10 * Math.log10(n / Math.max(e, 1e-12)) * 10) / 10; };
+      const all = snr(3000, x.length - sr), bnd = []; for (let k = 1; k * 2 < x.length / sr - .5; k++) bnd.push(snr(k * 2 * sr - 1440, k * 2 * sr + 1440)); return {bd, all, bnd}; }, qv);
+    check("切れ端をつないで鳴らしても、ずれず（1ms 以内）、つなぎ目で音が乱れない（つなぎ目のまわりも、ほかと同じくらいきれい）", Math.abs(sn.bd) <= 44 && sn.all >= 25 && sn.bnd.length >= 2 && Math.min(...sn.bnd) >= sn.all - 3, JSON.stringify(sn));
+    await H(Q, () => { window.__recapp.setPH(0); window.__lastPlay = null; }); await Q.click('#tp [data-act="play"]'); await until(() => H(Q, () => window.__recapp.play()));
+    check("▶ は、はじめの切れ端だけそろえば鳴りはじめる（残りは流しながら取る）", await H(Q, n => window.__lastPlay.n === 1 && window.__lastPlay.rest === n - 1, N), JSON.stringify(await H(Q, () => window.__lastPlay)));
+    check("残りの切れ端は、鳴らす時刻に間に合って、つづけて鳴る", await until(() => H(Q, n => window.__lastPlay.later === n - 1, N), 15000) && await H(Q, () => window.__lastPlay.late === 0), JSON.stringify(await H(Q, () => window.__lastPlay)));
+    await Q.click('#tp [data-act="stop"]');
+    await H(Q, () => { window.__recapp.setPH(5); window.__lastPlay = null; }); await Q.click('#tp [data-act="play"]'); await until(() => H(Q, () => window.__recapp.play()));
+    check("途中から聞くと、その位置より前の切れ端は取らない", await H(Q, n => window.__lastPlay.n + window.__lastPlay.rest === n - 2 && window.__lastPlay.n <= 2, N), JSON.stringify(await H(Q, () => window.__lastPlay)));
+    await Q.click('#tp [data-act="stop"]');
+    // 刻んだテープ（ふつうの音：はっきりした音の頭がある）の上に録る
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Q.click('[data-act="close"]'); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(6000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    await Q.click('#tp [data-act="scope"][data-v="pub"]'); const qb = await send(Q);
+    check("（ふつうの音のテープも刻まれている）", await H(Q, v => !!window.__recapp.items.get(v).snd.c, qb));
+    await H(Q, () => { window.__simCfg = {spk: .03, mic: .015, bleed: .4}; window.__recapp.setPH(0); window.__lastPlay = null; });
+    await Q.click('#tp [data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(5000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    const qr = await H(Q, () => { const d = window.__recapp.draft().snd, T = window.__lastTake; return {how: T.how, cut: Math.round((__db(T.raw, d.sr, 1.9, 2.3) - __db(d.pcm, d.sr, 1.9, 2.3)) * 10) / 10, later: window.__lastPlay.later}; });
+    check("刻んだテープの上に録っても、ずれ合わせと、流れた音の差し引きが効く（つなぎ目をまたいでも 10dB 以上）", qr.how === "聞こえた音" && qr.cut >= 10 && qr.later >= 1, JSON.stringify(qr));
+    await Q.click('#tp [data-act="retake"]'); await Q.click('[data-act="del"]'); await Q.click('[data-act="del"]'); await H(Q, v => location.hash = v, qv); await until(() => H(Q, v => document.getElementById("sheet").dataset.view === v, qv));
+    await Q.click('[data-act="del"]'); await Q.click('[data-act="del"]');
+    check("消すと、切れ端もすべて消すように頼む（1本目）", await until(() => qe.snd.c.every(c => !blobs.has(c.x))));
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, tone: .2, solo: 1}); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(5000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    await Q.click('#tp [data-act="scope"][data-v="priv"]'); if (process.env.SHOT) await Q.screenshot({path: process.env.SHOT.replace(".png", "a.png")}); const pq = await send(Q); if (process.env.SHOT) await Q.screenshot({path: process.env.SHOT.replace(".png", "b.png")}); const pqs = await H(Q, v => window.__recapp.items.get(v).snd, pq);
+    check("非公開でも刻める：どの切れ端も鍵をかけた箱", pqs.c.length >= 2 && pqs.c.every(c => blobs.get(c.x).body.slice(4, 8).toString() === "ftyp"));
+    await H(Q, () => { window.__recapp.setPH(0); window.__lastPlay = null; }); await Q.click('#tp [data-act="play"]');
+    check("非公開の刻んだテープも、はじめの切れ端で鳴りはじめ、残りも開いてつづけて鳴る", await until(() => H(Q, n => window.__lastPlay && window.__lastPlay.n === 1 && window.__lastPlay.later === n - 1 && window.__lastPlay.late === 0, pqs.c.length), 15000));
+    await Q.click('#tp [data-act="stop"]'); await Q.click('[data-act="del"]'); await Q.click('[data-act="del"]');
+    qe.snd.c = pqs.c;
+    check("消すと、切れ端もすべて消すように頼む", await until(() => qe.snd.c.every(c => !blobs.has(c.x))));
   }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);
