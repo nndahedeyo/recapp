@@ -15,7 +15,9 @@ function wav(sec, f0) { const sr = 48000, n = sr * sec, b = Buffer.alloc(44 + n 
   for (let i = 0; i < n; i++) { const t = i / sr, j = Math.floor(t * 2) % notes.length, f = notes[j]; let v = 0; for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * f * h * t) / h + Math.sin(2 * Math.PI * f * 1.5 * h * t) / (2 * h); v *= .12; const ph = (t * 4) % 1; if (ph < .04) v += (rnd() * 2 - 1) * .25 * (1 - ph / .04); b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32767))), 44 + i * 2); }
   return b; }
 fs.writeFileSync("/tmp/hk_base.wav", wav(8, 196));
-fs.writeFileSync("/tmp/hk_base.wav", wav(8, 196));
+// 取り込む試しのファイル：左右でちがう音の WAV（5秒）・音つきの動画（WebM 4秒）・音でないファイル
+require("child_process").execSync("ffmpeg -loglevel error -y -f lavfi -i 'sine=f=330:d=5' -f lavfi -i 'sine=f=550:d=5' -filter_complex '[0][1]amerge=inputs=2' -ar 44100 /tmp/rc_in.wav && ffmpeg -loglevel error -y -f lavfi -i testsrc=d=4:s=160x120:r=10 -f lavfi -i 'sine=f=440:d=4' -ac 2 -c:v libvpx-vp9 -c:a libopus -shortest /tmp/rc_in.webm");
+fs.writeFileSync("/tmp/rc_in.txt", "これは音ではありません");
 const FAIL = {on: false, after: 0};
 const BL = /^https:\/\/(blossom\.primal\.net|blossom\.nostr\.build|blossom\.band|nostr\.download|cdn\.nostrcheck\.me)\//;   // まねの置き場
 const store = [], blobs = new Map(), gets = new Map(), swap = new Set(); let uploads = [], realSockets = 0; const puts = [], badAuth = [];
@@ -85,7 +87,7 @@ const SIM = () => {
 const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math.round(from * sr); i < x.length; i++) if (Math.abs(x[i]) > .2) return i / sr; return -1; };
   window.__db = (x, sr, a, b) => { let e = 0; for (let i = Math.round(a * sr); i < Math.round(b * sr); i++) e += x[i] * x[i]; return 10 * Math.log10(e / ((b - a) * sr) + 1e-20); }; };
 (async () => {
-  const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": f.endsWith(".js") ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
+  const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": /\.m?js$/.test(f) ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
   const U = "http://127.0.0.1:" + srv.address().port + (LIVEAPP ? "/" : "/test/");
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
   async function dev(name, first, hash = "", init) {
@@ -122,7 +124,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   // 1) 新しいテープ：その場で録って送る
   await H(A, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
   await A.click('.hello [data-act="new"]');
-  check("新しいテープの画面は、▶ と ● だけ（文の欄・♡・つなげるなどはない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,rec" && !document.querySelector("textarea,input[type=text],[data-act=heart],[data-act=make],[data-act=dub]")));
+  check("新しいテープの画面は、▶ と ● と ファイル だけ（文の欄・♡・つなげるなどはない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,rec,file" && !document.querySelector("textarea,input[type=text],[data-act=heart],[data-act=make],[data-act=dub]")));
   const hint = p => H(p, () => document.getElementById("hint").textContent);
   check("いま何をすればいいかが、ひと言で出る（● を押して話す…）", /を押して、話す/.test(await hint(A)));
   await A.click('[data-act="rec"]'); await until(() => H(A, () => !!document.getElementById("mtr")));
@@ -163,7 +165,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   // 2) 曲のテープ（8秒）を、ほかの人が送っておく
   const sb = fs.readFileSync("/tmp/hk_base.wav"), sx = crypto.createHash("sha256").update(sb).digest("hex"); blobs.set(sx, {body: sb, type: "audio/wav"});
   const a1 = await H(A, async x => { const ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000) - 600, tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, w: "夏の曲", snd: {u: "https://blossom.primal.net/" + x, x, m: ["https://blossom.primal.net"], d: 8, o: 0, t: "audio/wav"}})}, Sig.newKey()); await window.__take(ev); window.__recapp.draw(); return ev; }, sx).then(ev => (store.push(ev), ev.id));
-  await A.click(`#list [data-open="${a1}"]`); await A.click('[data-act="share"]'); const link = await A.evaluate(() => navigator.clipboard.readText());
+  await A.click(`#list [data-open="${a1}"]`); await A.click('[data-act="share"]'); await A.click('#shp [data-act="shlink"]'); const link = await A.evaluate(() => navigator.clipboard.readText());
   check("⤴ 共有で、そのテープへのリンクが写る", link.endsWith("#" + a1), link);
   // 3) 別の人が共有リンクで開く
   const B = await dev("B", false, "#" + a1);
@@ -341,7 +343,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("非公開のテープの上には、鍵の印と「非公開」", await H(P1, () => /非公開/.test(document.querySelector(".scb").textContent)));
     await H(P1, () => window.__recapp.setPH(0)); await P1.click('#tp [data-act="play"]');
     check("送った人は、そのまま聞ける（取って、指紋を確かめ、端末で開く）", await until(() => H(P1, () => window.__recapp.play()), 10000)); await P1.click('#tp [data-act="stop"]');
-    await P1.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await P1.click('[data-act="share"]');
+    await P1.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await P1.click('[data-act="share"]'); await P1.click('#shp [data-act="shlink"]');
     const link = await H(P1, () => window.__sh), lk = /#([0-9a-f]{64})-([A-Za-z0-9_-]{43})$/.exec(link || "");
     check("共有のリンクには、テープの印のあとに鍵（# の後ろ）", !!lk && lk[1] === pv, link);
     await sleep(800);
@@ -361,7 +363,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("公開のテープから、非公開のテープを元にはできない（声が漏れない）", await H(P1, ([v, id]) => { const it = window.__recapp.items.get(id); return !it || !window.__recapp.parentOf(it); }, [pv, fk.id]));
     // 自分だけ
     await P1.click('[data-act="close"]'); const sf = await rec1(P1, "self"), evs = store.find(e => e.id === sf);
-    check("自分だけで送ると、鍵のかかった中身で、共有のボタンがない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,z" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await H(P1, () => !document.querySelector('[data-act="share"]') && /自分だけ/.test(document.querySelector(".scb").textContent)));
+    check("自分だけで送ると、鍵のかかった中身で、リンクの共有はない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,z" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await (async () => { await P1.click('[data-act="share"]'); const r = await H(P1, () => !document.querySelector('#shp [data-act="shlink"]') && /自分だけ/.test(document.querySelector(".scb").textContent)); await P1.click('[data-act="share"]'); return r; })());
     check("つぎに新しいテープを録るときは、前に選んだ範囲（自分だけ）から", await (async () => { await P1.click('[data-act="close"]'); await P1.click('[data-act="new"]'); await P1.click('[data-act="rec"]'); await until(() => H(P1, () => !!document.getElementById("mtr"))); await sleep(800); await P1.click('[data-act="recstop"]'); await until(() => H(P1, () => !!document.querySelector('#tp [data-act="post"]')), 30000); const v = await H(P1, () => document.querySelector('#tp [data-act="scope"].on').dataset.v); await P1.click('#tp [data-act="retake"]'); return v === "self"; })());
     await P1.click('[data-act="close"]');
     check("録りなおしたあとの ← で、ちゃんと閉じる", await H(P1, () => document.getElementById("sheet").hidden), await H(P1, () => document.getElementById("sheet").innerHTML.slice(0, 200)));
@@ -424,6 +426,38 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await Q.click('#tp [data-act="stop"]'); await Q.click('[data-act="del"]'); await Q.click('[data-act="del"]');
     qe.snd.c = pqs.c;
     check("消すと、切れ端もすべて消すように頼む", await until(() => qe.snd.c.every(c => !blobs.has(c.x))));
+  }
+  { // 📁 ファイルから入れる（音・動画の音）と、音のファイルにする（保存・送る）。どちらも端末の中だけ
+    const I = await dev("I", false, "", () => { window.HAKABA_TEST = {chunk: 2, win: 1000}; });
+    await I.click('[data-act="new"]');
+    check("新しいテープにも「ファイル」がある（▶ ● の並び）", await H(I, () => !!document.querySelector('#tp [data-act="file"]')));
+    const u0 = uploads.length; await I.setInputFiles("#fi", "/tmp/rc_in.wav");
+    check("音のファイルを入れると、左右のまま取り込み、✓ 送るが出る（「取り込みました」）", await until(() => H(I, () => !!document.querySelector('#tp [data-act="post"]') && /取り込みました/.test(document.getElementById("hint").textContent) && window.__lastImport.C === 2 && Math.abs(window.__lastImport.d - 5) < .2), 20000), JSON.stringify(await H(I, () => window.__lastImport)));
+    await I.click('#tp [data-act="play"]'); check("送る前に ▶ で聞ける", await until(() => H(I, () => window.__recapp.play()), 8000)); await I.click('#tp [data-act="stop"]');
+    const iv = await send(I), ie = JSON.parse(store.find(e => e.id === iv).content);
+    const och = b => { const i = b.indexOf("OpusHead"); return i < 0 ? 0 : b[i + 9]; };
+    check("送ると、長いので切れ端に刻み、どの切れ端も左右2つの音のまま", ie.snd.c && ie.snd.c.length === 3 && ie.snd.c.every(c => och(blobs.get(c.x).body) === 2), JSON.stringify(ie.snd));
+    await H(I, () => window.__recapp.setPH(1)); await I.setInputFiles("#fi", "/tmp/rc_in.webm");
+    check("動画を入れると、音だけを取り出して、いまの位置（1秒目）に置く", await until(() => H(I, () => window.__lastImport && Math.abs(window.__lastImport.d - 4) < .3 && window.__recapp.draft().P === 1 && !!document.querySelector('#tp [data-act="post"]')), 20000), JSON.stringify(await H(I, () => window.__lastImport)));
+    const iv2 = await send(I);
+    check("動画の音を重ねたテープ：声が2本（はじめのファイル＋動画の音、1秒目から）", await H(I, v => { const a = window.__recapp.audioOf(window.__recapp.items.get(v)); return a.length === 2 && Math.abs(a[1].o - 1000) < 30; }, iv2));
+    await I.setInputFiles("#fi", "/tmp/rc_in.txt");
+    check("音でないファイルは、取り込まずに知らせる", await until(() => H(I, () => /取り出せませんでした/.test(document.getElementById("toast").textContent) && !window.__recapp.draft())));
+    // 音のファイルにする
+    await I.click('[data-act="share"]');
+    check("共有を押すと「リンクを送る」と「音のファイルにする」", await H(I, () => !!document.querySelector('#shp [data-act="shlink"]') && !!document.querySelector('#shp [data-act="shfile"]')));
+    await I.click('#shp [data-act="shfile"]');
+    check("いま聞いている形の音のファイルができる（小さくまとめた形：AAC か Opus。送る・保存する）", await until(() => H(I, () => !!document.querySelector('#shp [data-act="shsave"]') && !!window.__lastExport && /\.(m4a|webm)$/.test(window.__lastExport.name)), 30000), JSON.stringify(await H(I, () => window.__lastExport)));
+    const [dl] = await Promise.all([I.waitForEvent("download"), I.click('#shp [data-act="shsave"]')]); const dp = await dl.path(), db = fs.readFileSync(dp);
+    const ex = await H(I, async b => { const u = Uint8Array.from(atob(b), c => c.charCodeAt(0)), a = await new AudioContext().decodeAudioData(u.buffer); let e1 = 0, e2 = 0; const L = a.getChannelData(0); for (let i = 0; i < a.sampleRate; i++) e1 += L[Math.round(1.5 * a.sampleRate) + i] ** 2; return {ch: a.numberOfChannels, d: Math.round(a.duration * 10) / 10, e: e1 > 0}; }, db.toString("base64"));
+    check("保存すると、テープの名前のファイルが端末に入り、左右2つ・テープの長さ（5秒）で鳴る", /\.(m4a|webm|wav)$/.test(dl.suggestedFilename()) && ex.ch === 2 && Math.abs(ex.d - 5) < .4 && ex.e, dl.suggestedFilename() + " " + JSON.stringify(ex));
+    await I.evaluate(() => { window.__shf = null; navigator.canShare = () => true; navigator.share = async o => { window.__shf = o.files && o.files[0] && {name: o.files[0].name, size: o.files[0].size}; }; });
+    await I.click('#shp [data-act="shsend"]');
+    check("送るを押すと、端末の送る画面に音のファイルを渡す", await until(() => H(I, () => !!window.__shf && window.__shf.size > 1000)));
+    // 自分だけのテープ：リンクはなく、音のファイルにはできる
+    await I.click('[data-act="close"]'); await I.click('[data-act="new"]'); await I.setInputFiles("#fi", "/tmp/rc_in.wav"); await until(() => H(I, () => !!document.querySelector('#tp [data-act="post"]')), 20000);
+    await I.click('#tp [data-act="scope"][data-v="self"]'); await send(I); await I.click('[data-act="share"]');
+    check("自分だけのテープは、リンクはなく、音のファイルにはできる（鍵がかからない注意つき）", await H(I, () => !document.querySelector('#shp [data-act="shlink"]') && !!document.querySelector('#shp [data-act="shfile"]') && /鍵がかかりません/.test(document.getElementById("shp").textContent)));
   }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);
