@@ -575,6 +575,7 @@ async function alignTake(R) {
   const F0 = B[0].f, len = B.reduce((a, b) => a + b.d.length, 0), sr = R.sr, T = Math.round(R.t0 * sr), MAXL = Math.round(.6 * sr);
   const n = F0 + len - T; if (n < sr * .3) return null;
   const y = new Float32Array(n); let o = F0 - T; for (const b of B) { for (let i = 0; i < b.d.length; i++) { const k = o + i; if (k >= 0 && k < n) y[k] = b.d[i]; } o += b.d.length; }
+  B.length = 0;   // 受け取った粒は、1本にしたら手放す（長い録音でも、メモリーを2倍使わない）
   const ps = R.mix ? R.mix.ps : [];
   const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL, R.mix.mon)).getChannelData(0) : null;
   let L = -1, how = "", z = 0;
@@ -643,8 +644,8 @@ function quiet(x, sr, raw) {   // ふつうのボイスレコーダーと同じ�
   const res = new Uint8Array(nf); for (let f = 0; f < nf; f++) { let v = 0, w = 0; for (let i = f * F; i < f * F + F; i++) { v += x[i] * x[i]; w += raw[i] * raw[i]; } res[f] = v < w * .1 ? 1 : 0; }   // 差し引いて 10dB 以上減った＝流した音の名残りだけ
   const on = new Uint8Array(nf), HOLD = 30; let h = 0; for (let f = nf - 1; f >= 0; f--) { if (!res[f]) h = HOLD; else if (h > 0) h--; on[f] = h > 0 || !res[f] ? 1 : 0; }   // 声の前後 0.3秒は触らない
   for (let f = 0, k = 0; f < nf; f++) { if (!res[f]) k = HOLD; else if (k > 0) { k--; on[f] = 1; } }
-  const G = 10 ** (-10 / 20), rate = 1 / (.3 * sr), y = new Float32Array(x.length); let g = 1, ein = 0, eout = 0;
-  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G; g = t > g ? Math.min(t, g + rate) : Math.max(t, g - rate); y[i] = x[i] * g; if (!on[f]) { ein += x[i] * x[i]; eout += y[i] * y[i]; } }
+  const G = 10 ** (-10 / 20), rate = 1 / (.3 * sr), y = x; let g = 1, ein = 0, eout = 0;   // 差し引いたあとの音（この端末で作った写し）に、そのまま書く
+  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G, v = x[i]; g = t > g ? Math.min(t, g + rate) : Math.max(t, g - rate); y[i] = v * g; if (!on[f]) { ein += v * v; eout += y[i] * y[i]; } }
   return {x: y, db: ein > 0 ? 10 * Math.log10(ein / Math.max(eout, 1e-20)) : 0};
 }
 const shift = (x, k) => k > 0 ? (() => { const o = new Float32Array(x.length + k); o.set(x, k); return o; })() : k < 0 ? x.subarray(-k) : x;
@@ -665,7 +666,7 @@ async function packTake(t) {   // 置く形にする：頭の無音は詰めて�
   let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i])); const th = Math.max(.003, pk * .0316);   // いちばん大きい音より 30dB 小さいところまでを「無音」とみる
   const F = Math.round(.01 * t.sr); let f = 0; while ((f + 1) * F < x.length) { let e = 0; for (let i = f * F; i < f * F + F; i++) e = Math.max(e, Math.abs(x[i])); if (e > th) break; f++; }
   const cut = Math.max(0, f * F - Math.round(.05 * t.sr)); if (cut > t.sr) { x = x.subarray(cut); o += Math.round(cut / t.sr * 1000); }   // 1秒より長い無音だけ詰める（ラジオのリレーのとき軽い）
-  x = Float32Array.from(x); const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに（上げ下げは 12dB まで。部屋の雑音まで持ち上げない）
+  const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに（上げ下げは 12dB まで。部屋の雑音まで持ち上げない）
   const lim = limit([x], t.sr, 10 ** (-1 / 20)); window.__lastPack = {L0: Math.round(L0 * 10) / 10, L1: Math.round(lufs([x], t.sr) * 10) / 10, lim: Math.round(lim * 10) / 10};
   if (window.__T) window.__lastPackX = x;
   const d = Math.max(.5, Math.round(x.length / t.sr * 10) / 10); return {...(await packPcm(x, t.sr, d)), o, d};
@@ -715,8 +716,10 @@ function wavOf(chs, sr) { const C = chs.length, n = chs[0].length, b = new DataV
 function lufs(chs, sr) {   // BS.1770 の重みで、大きさを測る（48kHz で書き出すので、48kHz の係数）
   const K = [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, .73248077421585], [1, -2, 1, -1.99004745483398, .99007225036621]];
   const n = chs[0].length, B = Math.round(.4 * sr), H = Math.round(.1 * sr), z = new Float64Array(Math.ceil(n / H) + 1);
-  for (const x of chs) { let y = Float64Array.from(x); for (const [b0, b1, b2, a1, a2] of K) { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < n; i++) { const v = y[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } }
-    for (let i = 0; i < n; i++) z[Math.floor(i / H)] += y[i] * y[i]; }
+  for (const x of chs) {   // 2段の重みを、写しを作らずに1回で通す（長い録音でも、端末のメモリーを使わない）
+    const [p, q] = K; let px1 = 0, px2 = 0, py1 = 0, py2 = 0, qx1 = 0, qx2 = 0, qy1 = 0, qy2 = 0;
+    for (let i = 0; i < n; i++) { const v = x[i], a = p[0] * v + p[1] * px1 + p[2] * px2 - p[3] * py1 - p[4] * py2; px2 = px1; px1 = v; py2 = py1; py1 = a;
+      const o = q[0] * a + q[1] * qx1 + q[2] * qx2 - q[3] * qy1 - q[4] * qy2; qx2 = qx1; qx1 = a; qy2 = qy1; qy1 = o; z[Math.floor(i / H)] += o * o; } }
   const bl = []; for (let j = 0; (j + 4) * H <= n || (j === 0 && n > 0); j++) { let e = 0; for (let k = j; k < j + 4 && k < z.length; k++) e += z[k]; bl.push(e / Math.min(B, n)); }
   const L = e => -.691 + 10 * Math.log10(e + 1e-20), a = bl.filter(e => L(e) > -70); if (!a.length) return -70;
   const r = L(a.reduce((x, y) => x + y, 0) / a.length) - 10, g = a.filter(e => L(e) > r); return L(g.reduce((x, y) => x + y, 0) / g.length);
