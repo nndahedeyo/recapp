@@ -5,8 +5,8 @@ s = (root / "test/index.html").read_text()
 def rep(a, b, n=1):
     global s
     assert s.count(a) == n, (a[:60], s.count(a)); s = s.replace(a, b)
-rep('<title>recapp（テスト版）</title>', '<title>recapp</title>')
-rep('<h1>recapp <span class="tb">テスト版</span></h1>', '<h1>recapp</h1>')
+rep('<title>Tape chat（テスト版）</title>', '<title>Tape chat</title>')
+rep(' <span class="tb">テスト版</span></h1>', '</h1>')
 s, k = re.subn(r'\n  <p class="seed">テスト版だけ：.*?</p>', '', s, count=1, flags=re.S); assert k == 1
 rep('<script src="../sig.js"></script>', '<script src="sig.js"></script>')
 rep('const MB_URL = "../vendor/mediabunny.min.mjs";', 'const MB_URL = "vendor/mediabunny.min.mjs";')
@@ -16,5 +16,5 @@ s = s[:i] + s[j:]
 rep('  else if (a === "seed") seedDemo();\n  else if (a === "reset") resetTest(b);\n', '')
 assert "recapp-test" not in s and "seedDemo" not in s and "resetTest" not in s
 (root / "index.html").write_text(s)
-shutil.copy(root / "test/rec.worklet.js", root / "rec.worklet.js")
+for f in ("rec.worklet.js", "icon.svg", "icon-180.png"): shutil.copy(root / "test" / f, root / f)
 print("index.html を作りました")
