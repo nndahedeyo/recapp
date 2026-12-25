@@ -126,7 +126,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   // 1) 新しいテープ：その場で録って送る
   await H(A, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
   await A.click('.hello [data-act="new"]');
-  check("新しいテープの画面は、▶ と ● と ファイル だけ（文の欄・♡・つなげるなどはない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,rec,file" && !document.querySelector("textarea,input[type=text],[data-act=heart],[data-act=make],[data-act=dub]")));
+  check("新しいテープの画面は、▶ と ● だけ（ファイルは ⤴ の中。文の欄・♡・つなげるなどはない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,rec" && !document.querySelector("textarea,input[type=text],[data-act=heart],[data-act=make],[data-act=dub]")));
   const hint = p => H(p, () => document.getElementById("hint").textContent);
   check("いま何をすればいいかが、ひと言で出る（● を押して話す…）", /を押して、話す/.test(await hint(A)));
   await A.click('[data-act="rec"]'); await until(() => H(A, () => !!document.getElementById("mtr")));
@@ -448,7 +448,9 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   { // 📁 ファイルから入れる（音・動画の音）と、音のファイルにする（保存・送る）。どちらも端末の中だけ
     const I = await dev("I", false, "", () => { window.HAKABA_TEST = {chunk: 2, win: 1000}; });
     await I.click('[data-act="new"]');
-    check("新しいテープにも「ファイル」がある（▶ ● の並び）", await H(I, () => !!document.querySelector('#tp [data-act="file"]')));
+    check("「ファイルから入れる」は、録るボタンの列でなく ⤴ の中にある（新しいテープでも）", await H(I, () => !document.querySelector('#tp [data-act="file"]') && !document.querySelector('#shp [data-act="file"]')) && (await I.click('.bar [data-act="share"]'), await H(I, () => !!document.querySelector('#shp [data-act="file"]') && document.querySelector('.bar [data-act="share"]').getAttribute("aria-expanded") === "true" && /えらんでください/.test(document.getElementById("shp").textContent))));
+    await I.evaluate(() => { const i = document.getElementById("fi"); window.__fiClicked = 0; i.click = () => { window.__fiClicked++; }; });
+    await I.click('#shp [data-act="file"]'); check("選ぶと、板が閉じてファイルを選ぶ画面になる", await H(I, () => window.__fiClicked === 1 && document.getElementById("shp").hidden));
     const u0 = uploads.length; await I.setInputFiles("#fi", "/tmp/rc_in.wav");
     check("音のファイルを入れると、左右のまま取り込み、✓ 送るが出る（「取り込みました」）", await until(() => H(I, () => !!document.querySelector('#tp [data-act="post"]') && /取り込みました/.test(document.getElementById("hint").textContent) && window.__lastImport.C === 2 && Math.abs(window.__lastImport.d - 5) < .2), 20000), JSON.stringify(await H(I, () => window.__lastImport)));
     await I.click('#tp [data-act="play"]'); check("送る前に ▶ で聞ける", await until(() => H(I, () => window.__recapp.play()), 8000)); await I.click('#tp [data-act="stop"]');
@@ -463,7 +465,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("音でないファイルは、取り込まずに知らせる", await until(() => H(I, () => /取り出せませんでした/.test(document.getElementById("toast").textContent) && !window.__recapp.draft())));
     // 音のファイルにする
     await I.click('[data-act="share"]');
-    check("共有を押すと「リンクを送る」と「音のファイルにする」", await H(I, () => !!document.querySelector('#shp [data-act="shlink"]') && !!document.querySelector('#shp [data-act="shfile"]')));
+    if (process.env.SHOT) { await sleep(200); await I.screenshot({path: process.env.SHOT.replace(".png", "s.png")}); }
+    check("共有を押すと「リンクを送る」「音のファイルにする」「ファイルから入れる」", await H(I, () => !!document.querySelector('#shp [data-act="shlink"]') && !!document.querySelector('#shp [data-act="shfile"]') && !!document.querySelector('#shp [data-act="file"]')));
     await I.click('#shp [data-act="shfile"]');
     check("いま聞いている形の音のファイルができる（小さくまとめた形：AAC か Opus。送る・保存する）", await until(() => H(I, () => !!document.querySelector('#shp [data-act="shsave"]') && !!window.__lastExport && /\.(m4a|webm)$/.test(window.__lastExport.name)), 30000), JSON.stringify(await H(I, () => window.__lastExport)));
     const [dl] = await Promise.all([I.waitForEvent("download"), I.click('#shp [data-act="shsave"]')]); const dp = await dl.path(), db = fs.readFileSync(dp);
