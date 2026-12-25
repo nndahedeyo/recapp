@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; frame-src https:; connect-src wss: https:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>recapp</title>
+<title>Tape chat</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="description" content="声のテープ。できることは ● だけ。途中で押せばいっしょに、最後のあとなら続きに。">
 <style>
 :root{--bg:#f3f1ec;--card:#fcfbf8;--ink:#2a2925;--sub:#7a766c;--line:#e0dbd0;--moss:#2f5d7c;--earth:#2f5d7c;--rec:#d23c2e;--sel:#e3edf4;--ok:#2e7d4f;--okbg:#e2f2e7;--recbg:#fbe7e4;--maru:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Zen Maru Gothic",system-ui,sans-serif;color-scheme:light}
@@ -17,7 +19,11 @@ button,input,textarea{font-family:inherit;color:inherit}
 button{cursor:pointer}
 main{max-width:640px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 110px max(12px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-h1{font-size:20px;margin:0;letter-spacing:.06em}
+h1{font-size:20px;margin:0;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
+/* ロゴ：9色ねじれの ∞ に Tape と chat（a はリール）。縄のすき間・文字のふち・リールの穴は、画面の地の色 */
+.lg{stroke:var(--bg);stroke-linejoin:round;display:block;flex:none}
+h1 .lg{width:124px;height:58px;margin:-6px 0 -6px -6px}
+.glogo{display:flex;justify-content:center;margin:2px 0}.glogo .lg{width:250px;height:117px;max-width:100%}
 .tb{font-size:10px;color:#fff;background:var(--earth);border-radius:99px;padding:2px 7px;vertical-align:3px;letter-spacing:0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
 .dot.on{background:var(--moss)}.dot.out{background:#d9a53b}
@@ -47,7 +53,7 @@ h1{font-size:20px;margin:0;letter-spacing:.06em}
 .more{display:block;margin:10px auto;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 16px;font-size:16px}
 /* 画面（下から） */
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:10;display:flex;align-items:flex-end;justify-content:center}
-.sh{background:var(--bg);width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:12px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px}
+.sh{background:var(--bg);width:100%;max-width:640px;max-height:94vh;max-height:calc(100dvh - max(16px,env(safe-area-inset-top)) - 8px);overflow:auto;border-radius:18px 18px 0 0;padding:12px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px}
 .sh>*{flex-shrink:0}
 .bar{display:flex;align-items:center;gap:8px}
 .stage{border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;min-height:120px;position:relative}
@@ -86,7 +92,7 @@ h1{font-size:20px;margin:0;letter-spacing:.06em}
 .cau{margin:0;padding-left:18px;font-size:12.5px;color:var(--sub);line-height:1.8}
 .cau a{color:var(--moss)}
 .note{font-size:12px;color:var(--sub);margin:0;line-height:1.7}
-.info h3{font-size:15px;margin:6px 0 0}.info p{margin:0;font-size:13.5px;line-height:1.8}
+.info h3{font-size:15px;margin:6px 0 0}.info p{margin:0;font-size:13.5px;line-height:1.8}.info p.sub{font-size:12.5px;color:var(--sub)}.info p.sub b{color:var(--ink)}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 16px;font-size:14px}
 .btn.pri{background:var(--moss);border-color:var(--moss);color:#fff;font-weight:700}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:rgba(30,30,28,.92);color:#fff;font-size:13px;border-radius:99px;padding:8px 16px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
@@ -131,6 +137,17 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .scp{flex:1 0 100%;display:flex;gap:6px;justify-content:center}.scp .vseg{display:inline-flex;align-items:center;gap:3px}.scp svg,.scb svg,.lck svg{width:13px;height:13px;fill:currentColor}
 .scb{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;color:var(--sub);margin-right:4px}.lck{position:absolute;right:2px;bottom:0;color:var(--sub)}
 .ib.on[data-act="del"]{background:var(--rec);color:#fff}
+/* 共有の板：⤴ から出た「えらぶもの」だとわかる形（ボタンに向いた角・ふち・1行ずつの項目） */
+.shp{position:relative;background:var(--card);border:1.5px solid var(--moss);border-radius:14px;padding:4px;box-shadow:0 8px 22px rgba(0,0,0,.14);margin-top:-4px}
+.shp::before{content:"";position:absolute;top:-8.5px;right:var(--ax,20px);width:14px;height:14px;background:var(--card);border-left:1.5px solid var(--moss);border-top:1.5px solid var(--moss);transform:rotate(45deg)}
+.shh{margin:6px 10px 2px;font-size:11.5px;color:var(--sub)}
+.shr{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px;border-radius:10px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.shr+.shr{border-top:1px solid var(--line);border-radius:0 0 10px 10px}.shr:active{background:var(--sel)}@media (hover:hover){.shr:hover{background:var(--sel)}}.shr:disabled{opacity:.4}
+.shi{width:36px;height:36px;border-radius:50%;background:var(--sel);color:var(--moss);display:grid;place-items:center;flex:none}.shi svg{width:19px;height:19px;fill:currentColor}
+.sht{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.sht b{font-size:14px}.sht small{font-size:12px;color:var(--sub);line-height:1.5}
+.shc{color:var(--sub);font-size:22px;line-height:1}
+.shw{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px}.shw small{flex:1 0 100%;text-align:center;color:var(--sub)}
+.shn{display:inline-flex;align-items:center;gap:4px;font-size:13px;min-width:0;overflow-wrap:anywhere}.shn svg{width:15px;height:15px;fill:currentColor;flex:none}
 .vc{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .vch{display:flex;align-items:center;gap:6px;font-size:13.5px;min-width:0}.vch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub)}.vrow>span{width:3em;flex:none}.vrow input{flex:1;accent-color:var(--moss)}.vrow b{width:3.2em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -206,9 +223,10 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="tc" viewBox="38 154 435 204"><path fill="#ff3b5c" stroke-width="5" d="M293.9 323.7L273.7 301.7L267.2 290.4L263.1 280.8L260.1 272.2L257.8 264.0L256.0 256.0L254.1 247.9L251.8 239.7L248.8 231.1L244.7 221.5L238.2 210.2L218.1 188.2L207.4 180.7L196.0 174.0L183.8 168.2L171.1 163.5L157.5 160.1L186.6 173.2L197.0 182.2L204.2 190.3L209.9 197.9L214.6 205.2L218.7 212.5L222.4 219.8L225.9 227.2L229.4 235.0L233.1 243.5L237.5 253.9L250.2 278.0L257.7 287.9L265.9 297.6L274.6 306.9L283.8 315.5Z"/><path fill="#ff8a00" stroke-width="5" d="M250.2 278.0L237.5 253.9L233.1 243.5L229.4 235.0L225.9 227.2L222.4 219.8L218.7 212.5L214.6 205.2L209.9 197.9L204.2 190.3L197.0 182.2L186.6 173.2L157.5 160.1L143.5 158.2L128.8 158.1L113.9 160.2L99.0 164.8L84.7 172.1L119.7 163.3L134.5 165.8L145.4 170.0L154.3 174.8L161.8 179.9L168.5 185.3L174.7 190.9L180.5 196.8L186.3 203.0L192.4 209.7L199.7 217.7L216.7 234.7L224.1 242.0L230.9 250.0L237.2 258.4L243.2 267.6Z"/><path fill="#ffd400" stroke-width="5" d="M216.7 234.7L199.7 217.7L192.4 209.7L186.3 203.0L180.5 196.8L174.7 190.9L168.5 185.3L161.8 179.9L154.3 174.8L145.4 170.0L134.5 165.8L119.7 163.3L84.7 172.1L71.8 182.0L60.9 194.4L52.6 208.2L46.9 222.9L43.6 237.8L59.1 205.6L71.5 195.4L82.9 189.9L93.4 187.2L103.1 186.3L112.1 186.8L120.4 188.4L128.4 190.6L136.2 193.5L144.2 196.9L153.5 201.1L174.2 209.1L183.3 212.5L192.2 216.9L200.8 222.1L208.9 228.1Z"/><path fill="#a8e05f" stroke-width="5" d="M174.2 209.1L153.5 201.1L144.2 196.9L136.2 193.5L128.4 190.6L120.4 188.4L112.1 186.8L103.1 186.3L93.4 187.2L82.9 189.9L71.5 195.4L59.1 205.6L43.6 237.8L42.3 252.5L42.7 267.0L45.0 281.7L49.5 296.7L56.5 311.0L48.6 276.1L51.7 261.5L56.4 250.6L61.8 241.7L67.9 234.1L74.4 227.7L81.4 222.4L88.6 218.2L96.1 214.9L104.0 212.5L112.7 210.7L130.3 206.8L138.4 205.2L147.0 204.6L155.9 205.0L165.0 206.5Z"/><path fill="#22c55e" stroke-width="5" d="M130.3 206.8L112.7 210.7L104.0 212.5L96.1 214.9L88.6 218.2L81.4 222.4L74.4 227.7L67.9 234.1L61.8 241.7L56.4 250.6L51.7 261.5L48.6 276.1L56.5 311.0L66.1 324.1L78.2 335.3L91.8 344.0L106.5 349.9L121.4 353.1L89.5 337.8L79.8 325.3L75.0 313.8L73.0 303.1L73.0 293.4L74.4 284.3L77.0 276.0L80.3 268.0L84.3 260.2L89.0 252.2L94.5 243.5L103.9 228.0L107.3 222.3L111.6 217.3L116.9 213.0L123.2 209.5Z"/><path fill="#14b8a6" stroke-width="5" d="M103.9 228.0L94.5 243.5L89.0 252.2L84.3 260.2L80.3 268.0L77.0 276.0L74.4 284.3L73.0 293.4L73.0 303.1L75.0 313.8L79.8 325.3L89.5 337.8L121.4 353.1L136.3 354.1L150.7 353.1L164.5 350.4L177.7 346.3L190.1 341.0L159.4 347.7L145.5 345.9L134.7 342.2L125.7 337.4L118.3 331.6L112.1 325.2L107.3 318.2L103.5 310.7L101.1 302.8L99.7 294.5L99.4 285.1L98.9 266.4L98.3 258.2L98.5 249.7L99.5 241.8L101.3 234.5Z"/><path fill="#2f7bff" stroke-width="5" d="M98.9 266.4L99.4 285.1L99.7 294.5L101.1 302.8L103.5 310.7L107.3 318.2L112.1 325.2L118.3 331.6L125.7 337.4L134.7 342.2L145.5 345.9L159.4 347.7L190.1 341.0L201.8 334.7L212.9 327.6L223.2 319.7L232.8 311.3L241.9 302.3L218.0 319.9L205.8 324.6L195.4 326.9L185.9 327.8L177.1 327.7L168.6 326.7L160.4 324.9L152.5 322.3L144.6 318.9L136.6 314.6L128.3 308.8L114.2 297.0L109.4 292.3L105.5 286.9L102.5 280.9L100.3 274.0Z"/><path fill="#ffd400" stroke-width="5" d="M270.2 209.6L294.1 192.1L306.3 187.4L316.6 185.1L326.1 184.2L335.0 184.3L343.5 185.3L351.7 187.1L359.6 189.7L367.5 193.1L375.4 197.4L383.8 203.2L397.9 215.1L402.6 219.7L406.5 225.1L409.5 231.2L411.7 238.1L413.1 245.6L412.6 226.9L412.3 217.6L411.0 209.2L408.5 201.3L404.8 193.8L399.9 186.8L393.8 180.4L386.4 174.7L377.4 169.8L366.6 166.1L352.7 164.2L322.0 171.0L310.3 177.2L299.2 184.4L288.9 192.2L279.3 200.6Z"/><path fill="#a8e05f" stroke-width="5" d="M322.0 171.0L352.7 164.2L366.6 166.1L377.4 169.8L386.4 174.7L393.8 180.4L399.9 186.8L404.8 193.8L408.5 201.3L411.0 209.2L412.3 217.6L412.6 226.9L413.1 245.6L413.7 253.9L413.5 262.4L412.5 270.3L410.7 277.5L408.1 284.0L417.5 268.5L423.0 259.9L427.7 251.8L431.7 244.1L435.1 236.1L437.6 227.7L439.0 218.7L439.0 208.9L437.1 198.3L432.2 186.8L422.6 174.3L390.7 158.9L375.8 157.9L361.4 158.9L347.6 161.6L334.4 165.7Z"/><path fill="#22c55e" stroke-width="5" d="M390.7 158.9L422.6 174.3L432.2 186.8L437.1 198.3L439.0 208.9L439.0 218.7L437.6 227.7L435.1 236.1L431.7 244.1L427.7 251.8L423.0 259.9L417.5 268.5L408.1 284.0L404.7 289.7L400.3 294.7L395.1 299.0L388.8 302.6L381.6 305.2L399.3 301.3L408.0 299.5L415.9 297.1L423.4 293.9L430.6 289.7L437.6 284.3L444.1 278.0L450.2 270.4L455.6 261.5L460.3 250.6L463.4 236.0L455.5 201.1L445.9 188.0L433.9 176.7L420.3 168.1L405.6 162.2Z"/><path fill="#14b8a6" stroke-width="5" d="M455.5 201.1L463.4 236.0L460.3 250.6L455.6 261.5L450.2 270.4L444.1 278.0L437.6 284.3L430.6 289.7L423.4 293.9L415.9 297.1L408.0 299.5L399.3 301.3L381.6 305.2L373.6 306.8L365.0 307.4L356.0 307.0L346.9 305.4L337.7 302.9L358.5 310.9L367.7 315.1L375.7 318.5L383.6 321.4L391.5 323.7L399.9 325.2L408.8 325.7L418.5 324.9L429.0 322.2L440.4 316.7L452.8 306.5L468.4 274.3L469.7 259.7L469.3 245.1L467.0 230.4L462.5 215.4Z"/><path fill="#2f7bff" stroke-width="5" d="M468.4 274.3L452.8 306.5L440.4 316.7L429.0 322.2L418.5 324.9L408.8 325.7L399.9 325.2L391.5 323.7L383.6 321.4L375.7 318.5L367.7 315.1L358.5 310.9L337.7 302.9L328.7 299.4L319.7 295.0L311.2 289.8L303.0 283.9L295.2 277.2L312.2 294.2L319.5 302.2L325.6 309.0L331.4 315.2L337.3 321.0L343.4 326.7L350.1 332.1L357.6 337.2L366.5 342.0L377.4 346.2L392.2 348.8L427.2 340.0L440.1 330.0L451.0 317.7L459.3 303.9L465.1 289.2Z"/><path fill="#6d5efc" stroke-width="5" d="M427.2 340.0L392.2 348.8L377.4 346.2L366.5 342.0L357.6 337.2L350.1 332.1L343.4 326.7L337.3 321.0L331.4 315.2L325.6 309.0L319.5 302.2L312.2 294.2L295.2 277.2L287.9 269.9L281.0 261.9L274.7 253.6L268.7 244.3L261.7 233.9L274.4 258.0L278.9 268.4L282.6 276.9L286.0 284.8L289.5 292.2L293.2 299.4L297.4 306.7L302.0 314.0L307.7 321.7L315.0 329.8L325.3 338.7L354.4 351.9L368.4 353.8L383.1 353.9L398.0 351.8L412.9 347.3Z"/><path fill="#c04cf0" stroke-width="5" d="M354.4 351.9L325.3 338.7L315.0 329.8L307.7 321.7L302.0 314.0L297.4 306.7L293.2 299.4L289.5 292.2L286.0 284.8L282.6 276.9L278.9 268.4L274.4 258.0L261.7 233.9L254.2 224.0L246.1 214.3L237.3 205.1L228.1 196.4L218.1 188.2L238.2 210.2L244.7 221.5L248.8 231.1L251.8 239.7L254.1 247.9L256.0 256.0L257.8 264.0L260.1 272.2L263.1 280.8L267.2 290.4L273.7 301.7L293.9 323.7L304.5 331.2L315.9 337.9L328.1 343.8L340.8 348.5Z"/><path fill="#6d5efc" stroke-width="7" d="M114.2 297.0L128.3 308.8L136.6 314.6L144.6 318.9L152.5 322.3L160.4 324.9L168.6 326.7L177.1 327.7L185.9 327.8L195.4 326.9L205.8 324.6L218.0 319.9L241.9 302.3L250.3 292.9L258.1 283.0L265.4 272.8L271.9 262.7L277.9 254.1L260.7 274.5L251.0 282.8L242.4 288.6L234.4 293.0L226.5 296.6L218.8 299.4L210.9 301.7L202.8 303.5L194.3 304.9L185.0 306.0L174.0 306.6L151.4 307.3L142.7 307.3L134.3 306.2L126.7 304.0L119.9 300.9Z"/><path fill="#c04cf0" stroke-width="7" d="M151.4 307.3L174.0 306.6L185.0 306.0L194.3 304.9L202.8 303.5L210.9 301.7L218.8 299.4L226.5 296.6L234.4 293.0L242.4 288.6L251.0 282.8L260.7 274.5L277.9 254.1L284.4 246.0L291.5 238.3L299.1 231.3L307.1 225.0L315.5 219.4L294.5 231.5L284.6 237.1L276.6 241.9L269.4 246.4L262.6 251.1L256.1 255.9L249.5 260.8L242.7 265.5L235.5 270.0L227.4 274.9L217.6 280.5L196.6 292.5L187.9 297.3L178.9 301.3L169.7 304.3L160.5 306.3Z"/><path fill="#ff3b5c" stroke-width="7" d="M196.6 292.5L217.6 280.5L227.4 274.9L235.5 270.0L242.7 265.5L249.5 260.8L256.1 255.9L262.6 251.1L269.4 246.4L276.6 241.9L284.6 237.1L294.5 231.5L315.5 219.4L324.2 214.6L333.2 210.7L342.4 207.7L351.5 205.7L360.6 204.7L338.1 205.4L327.1 206.0L317.8 207.0L309.2 208.4L301.2 210.2L293.3 212.5L285.5 215.3L277.7 218.9L269.6 223.3L261.1 229.1L251.4 237.4L234.2 257.8L227.7 265.9L220.5 273.6L213.0 280.6L205.0 286.9Z"/><path fill="#ff8a00" stroke-width="7" d="M234.2 257.8L251.4 237.4L261.1 229.1L269.6 223.3L277.7 218.9L285.5 215.3L293.3 212.5L301.2 210.2L309.2 208.4L317.8 207.0L327.1 206.0L338.1 205.4L360.6 204.7L369.4 204.7L377.7 205.9L385.3 208.0L392.1 211.1L397.9 215.1L383.8 203.2L375.4 197.4L367.5 193.1L359.6 189.7L351.7 187.1L343.5 185.3L335.0 184.3L326.1 184.2L316.6 185.1L306.3 187.4L294.1 192.1L270.2 209.6L261.8 219.1L254.0 228.9L246.7 239.1L240.2 249.2Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M90.4 274.3Q87.2 274.3 85.4 272.6Q83.7 270.8 83.7 267.6V233.7H72.4Q69.7 233.7 68.3 232.3Q66.9 230.8 66.9 228.3Q66.9 225.7 68.3 224.3Q69.7 222.9 72.4 222.9H108.3Q110.9 222.9 112.3 224.3Q113.8 225.7 113.8 228.3Q113.8 230.8 112.3 232.3Q110.9 233.7 108.3 233.7H96.9V267.6Q96.9 270.8 95.3 272.6Q93.6 274.3 90.4 274.3Z"/><rect style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" x="150.7" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle  cx="135.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" cx="135.0" cy="256.0" r="18.5"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M176.1 287.3Q173.1 287.3 171.4 285.6Q169.8 284.0 169.8 280.8V244.0Q169.8 240.9 171.4 239.2Q173.0 237.6 176.1 237.6Q179.2 237.6 180.7 239.2Q182.1 240.5 182.3 242.9Q183.5 240.8 185.9 239.4Q189.0 237.4 193.1 237.4Q197.7 237.4 201.2 239.7Q204.7 241.9 206.7 246.0Q208.6 250.1 208.6 256.0Q208.6 261.6 206.7 265.8Q204.7 270.0 201.2 272.2Q197.7 274.5 193.1 274.5Q189.2 274.5 186.0 272.6Q183.8 271.3 182.6 269.4V280.8Q182.6 284.0 180.9 285.6Q179.2 287.3 176.1 287.3ZM189.1 265.0Q191.0 265.0 192.5 264.1Q194.0 263.1 194.9 261.1Q195.7 259.1 195.7 256.0Q195.7 251.1 193.8 249.0Q192.0 246.9 189.1 246.9Q187.1 246.9 185.6 247.8Q184.1 248.7 183.3 250.7Q182.4 252.7 182.4 256.0Q182.4 260.7 184.3 262.9Q186.1 265.0 189.1 265.0Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M234.6 274.5Q228.1 274.5 223.4 272.2Q218.7 269.9 216.2 265.7Q213.7 261.6 213.7 255.9Q213.7 250.4 216.1 246.3Q218.5 242.1 222.7 239.8Q226.9 237.4 232.3 237.4Q236.3 237.4 239.5 238.7Q242.8 240.0 245.1 242.4Q247.4 244.8 248.6 248.2Q249.8 251.6 249.8 255.7Q249.8 257.2 249.0 257.9Q248.2 258.5 246.4 258.5H225.9Q226.4 261.4 227.9 262.8Q230.2 265.0 235.0 265.0Q236.6 265.0 238.6 264.6Q240.7 264.2 242.6 263.5Q244.4 262.8 245.8 263.3Q247.2 263.7 247.9 264.8Q248.7 266.0 248.7 267.4Q248.8 268.8 248.1 270.1Q247.4 271.4 245.7 272.2Q243.2 273.3 240.4 273.9Q237.5 274.5 234.6 274.5ZM225.8 252.5H239.2Q239.1 250.5 238.5 249.1Q237.8 247.4 236.4 246.6Q235.0 245.7 232.9 245.7Q230.7 245.7 229.0 246.8Q227.4 247.8 226.6 249.8Q226.1 251.0 225.8 252.5Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M297.9 274.5Q291.9 274.5 287.5 272.2Q283.0 270.0 280.6 265.8Q278.1 261.6 278.1 255.9Q278.1 251.6 279.5 248.2Q280.9 244.7 283.5 242.3Q286.1 239.9 289.7 238.7Q293.4 237.4 297.9 237.4Q300.0 237.4 302.3 237.8Q304.6 238.2 307.0 239.3Q308.7 240.0 309.4 241.3Q310.1 242.6 310.0 244.1Q309.9 245.6 309.2 246.9Q308.4 248.1 307.1 248.5Q305.8 249.0 304.1 248.2Q302.9 247.6 301.6 247.3Q300.4 247.1 299.2 247.1Q297.3 247.1 295.8 247.7Q294.4 248.2 293.3 249.4Q292.3 250.5 291.8 252.1Q291.3 253.8 291.3 255.9Q291.3 260.1 293.3 262.5Q295.4 264.8 299.2 264.8Q300.4 264.8 301.6 264.6Q302.9 264.3 304.1 263.7Q305.8 262.9 307.1 263.4Q308.4 263.9 309.1 265.1Q309.9 266.3 310.0 267.8Q310.0 269.3 309.3 270.6Q308.6 272.0 306.9 272.6Q304.5 273.6 302.2 274.1Q300.0 274.5 297.9 274.5Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M321.9 274.3Q318.8 274.3 317.2 272.7Q315.5 271.0 315.5 267.8V228.7Q315.5 225.5 317.2 223.9Q318.8 222.2 321.9 222.2Q325.0 222.2 326.7 223.9Q328.4 225.5 328.4 228.7V242.6Q329.9 240.5 332.2 239.2Q335.3 237.4 339.4 237.4Q343.7 237.4 346.4 239.1Q349.2 240.7 350.5 244.1Q351.9 247.5 351.9 252.7V267.8Q351.9 271.0 350.3 272.7Q348.6 274.3 345.5 274.3Q342.4 274.3 340.7 272.7Q339.1 271.0 339.1 267.8V253.2Q339.1 250.0 338.0 248.6Q336.9 247.2 334.7 247.2Q331.8 247.2 330.1 249.1Q328.4 250.9 328.4 254.0V267.8Q328.4 274.3 321.9 274.3Z"/><rect style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" x="392.6" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle  cx="377.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" cx="377.0" cy="256.0" r="18.5"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M430.3 274.5Q424.9 274.5 421.4 272.8Q417.9 271.1 416.2 267.8Q414.4 264.5 414.4 259.4V247.7H412.0Q409.7 247.7 408.4 246.4Q407.1 245.2 407.1 242.9Q407.1 240.6 408.4 239.4Q409.7 238.2 412.0 238.2H414.4V233.7Q414.4 230.6 416.1 228.9Q417.8 227.3 420.9 227.3Q423.9 227.3 425.6 228.9Q427.3 230.6 427.3 233.7V238.2H433.1Q435.5 238.2 436.8 239.4Q438.0 240.6 438.0 242.9Q438.0 245.2 436.8 246.4Q435.5 247.7 433.1 247.7H427.3V259.0Q427.3 261.6 428.5 262.9Q429.8 264.2 432.5 264.2Q433.5 264.2 434.5 264.0Q435.4 263.7 436.2 263.7Q437.3 263.6 438.1 264.4Q438.8 265.2 438.8 267.8Q438.8 270.0 438.2 271.5Q437.5 272.9 435.8 273.6Q434.8 274.0 433.1 274.2Q431.4 274.5 430.3 274.5Z"/><path style="fill:var(--ink)" d="M90.4 274.3Q87.2 274.3 85.4 272.6Q83.7 270.8 83.7 267.6V233.7H72.4Q69.7 233.7 68.3 232.3Q66.9 230.8 66.9 228.3Q66.9 225.7 68.3 224.3Q69.7 222.9 72.4 222.9H108.3Q110.9 222.9 112.3 224.3Q113.8 225.7 113.8 228.3Q113.8 230.8 112.3 232.3Q110.9 233.7 108.3 233.7H96.9V267.6Q96.9 270.8 95.3 272.6Q93.6 274.3 90.4 274.3Z"/><rect style="fill:var(--ink)" x="150.7" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle style="fill:none;stroke:var(--bg)" cx="135.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--ink)" cx="135.0" cy="256.0" r="18.5"/><circle style="fill:var(--bg)" cx="135.0" cy="256.0" r="3.7"/><circle style="fill:var(--bg)" cx="135.0" cy="245.3" r="2.8"/><circle style="fill:var(--bg)" cx="144.3" cy="250.6" r="2.8"/><circle style="fill:var(--bg)" cx="144.3" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="135.0" cy="266.7" r="2.8"/><circle style="fill:var(--bg)" cx="125.7" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="125.7" cy="250.6" r="2.8"/><path style="fill:var(--ink)" d="M176.1 287.3Q173.1 287.3 171.4 285.6Q169.8 284.0 169.8 280.8V244.0Q169.8 240.9 171.4 239.2Q173.0 237.6 176.1 237.6Q179.2 237.6 180.7 239.2Q182.1 240.5 182.3 242.9Q183.5 240.8 185.9 239.4Q189.0 237.4 193.1 237.4Q197.7 237.4 201.2 239.7Q204.7 241.9 206.7 246.0Q208.6 250.1 208.6 256.0Q208.6 261.6 206.7 265.8Q204.7 270.0 201.2 272.2Q197.7 274.5 193.1 274.5Q189.2 274.5 186.0 272.6Q183.8 271.3 182.6 269.4V280.8Q182.6 284.0 180.9 285.6Q179.2 287.3 176.1 287.3ZM189.1 265.0Q191.0 265.0 192.5 264.1Q194.0 263.1 194.9 261.1Q195.7 259.1 195.7 256.0Q195.7 251.1 193.8 249.0Q192.0 246.9 189.1 246.9Q187.1 246.9 185.6 247.8Q184.1 248.7 183.3 250.7Q182.4 252.7 182.4 256.0Q182.4 260.7 184.3 262.9Q186.1 265.0 189.1 265.0Z"/><path style="fill:var(--ink)" d="M234.6 274.5Q228.1 274.5 223.4 272.2Q218.7 269.9 216.2 265.7Q213.7 261.6 213.7 255.9Q213.7 250.4 216.1 246.3Q218.5 242.1 222.7 239.8Q226.9 237.4 232.3 237.4Q236.3 237.4 239.5 238.7Q242.8 240.0 245.1 242.4Q247.4 244.8 248.6 248.2Q249.8 251.6 249.8 255.7Q249.8 257.2 249.0 257.9Q248.2 258.5 246.4 258.5H225.9Q226.4 261.4 227.9 262.8Q230.2 265.0 235.0 265.0Q236.6 265.0 238.6 264.6Q240.7 264.2 242.6 263.5Q244.4 262.8 245.8 263.3Q247.2 263.7 247.9 264.8Q248.7 266.0 248.7 267.4Q248.8 268.8 248.1 270.1Q247.4 271.4 245.7 272.2Q243.2 273.3 240.4 273.9Q237.5 274.5 234.6 274.5ZM225.8 252.5H239.2Q239.1 250.5 238.5 249.1Q237.8 247.4 236.4 246.6Q235.0 245.7 232.9 245.7Q230.7 245.7 229.0 246.8Q227.4 247.8 226.6 249.8Q226.1 251.0 225.8 252.5Z"/><path style="fill:#ff3b5c" d="M297.9 274.5Q291.9 274.5 287.5 272.2Q283.0 270.0 280.6 265.8Q278.1 261.6 278.1 255.9Q278.1 251.6 279.5 248.2Q280.9 244.7 283.5 242.3Q286.1 239.9 289.7 238.7Q293.4 237.4 297.9 237.4Q300.0 237.4 302.3 237.8Q304.6 238.2 307.0 239.3Q308.7 240.0 309.4 241.3Q310.1 242.6 310.0 244.1Q309.9 245.6 309.2 246.9Q308.4 248.1 307.1 248.5Q305.8 249.0 304.1 248.2Q302.9 247.6 301.6 247.3Q300.4 247.1 299.2 247.1Q297.3 247.1 295.8 247.7Q294.4 248.2 293.3 249.4Q292.3 250.5 291.8 252.1Q291.3 253.8 291.3 255.9Q291.3 260.1 293.3 262.5Q295.4 264.8 299.2 264.8Q300.4 264.8 301.6 264.6Q302.9 264.3 304.1 263.7Q305.8 262.9 307.1 263.4Q308.4 263.9 309.1 265.1Q309.9 266.3 310.0 267.8Q310.0 269.3 309.3 270.6Q308.6 272.0 306.9 272.6Q304.5 273.6 302.2 274.1Q300.0 274.5 297.9 274.5Z"/><path style="fill:#ff3b5c" d="M321.9 274.3Q318.8 274.3 317.2 272.7Q315.5 271.0 315.5 267.8V228.7Q315.5 225.5 317.2 223.9Q318.8 222.2 321.9 222.2Q325.0 222.2 326.7 223.9Q328.4 225.5 328.4 228.7V242.6Q329.9 240.5 332.2 239.2Q335.3 237.4 339.4 237.4Q343.7 237.4 346.4 239.1Q349.2 240.7 350.5 244.1Q351.9 247.5 351.9 252.7V267.8Q351.9 271.0 350.3 272.7Q348.6 274.3 345.5 274.3Q342.4 274.3 340.7 272.7Q339.1 271.0 339.1 267.8V253.2Q339.1 250.0 338.0 248.6Q336.9 247.2 334.7 247.2Q331.8 247.2 330.1 249.1Q328.4 250.9 328.4 254.0V267.8Q328.4 274.3 321.9 274.3Z"/><rect style="fill:#ff3b5c" x="392.6" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle style="fill:none;stroke:var(--bg)" cx="377.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--ink)" cx="377.0" cy="256.0" r="18.5"/><circle style="fill:var(--bg)" cx="377.0" cy="256.0" r="3.7"/><circle style="fill:var(--bg)" cx="377.0" cy="245.3" r="2.8"/><circle style="fill:var(--bg)" cx="386.3" cy="250.6" r="2.8"/><circle style="fill:var(--bg)" cx="386.3" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="377.0" cy="266.7" r="2.8"/><circle style="fill:var(--bg)" cx="367.7" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="367.7" cy="250.6" r="2.8"/><path style="fill:#ff3b5c" d="M430.3 274.5Q424.9 274.5 421.4 272.8Q417.9 271.1 416.2 267.8Q414.4 264.5 414.4 259.4V247.7H412.0Q409.7 247.7 408.4 246.4Q407.1 245.2 407.1 242.9Q407.1 240.6 408.4 239.4Q409.7 238.2 412.0 238.2H414.4V233.7Q414.4 230.6 416.1 228.9Q417.8 227.3 420.9 227.3Q423.9 227.3 425.6 228.9Q427.3 230.6 427.3 233.7V238.2H433.1Q435.5 238.2 436.8 239.4Q438.0 240.6 438.0 242.9Q438.0 245.2 436.8 246.4Q435.5 247.7 433.1 247.7H427.3V259.0Q427.3 261.6 428.5 262.9Q429.8 264.2 432.5 264.2Q433.5 264.2 434.5 264.0Q435.4 263.7 436.2 263.7Q437.3 263.6 438.1 264.4Q438.8 265.2 438.8 267.8Q438.8 270.0 438.2 271.5Q437.5 272.9 435.8 273.6Q434.8 274.0 433.1 274.2Q431.4 274.5 430.3 274.5Z"/></symbol></svg>
 <main>
-  <header><h1>recapp</h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
-    <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="しくみ">i</button></header>
+  <header><h1><svg class="lg" role="img" aria-label="Tape chat"><use href="#tc"/></svg></h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
+    <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="ご案内">i</button></header>
   <div class="list" id="list"></div>
 </main>
 <button class="fab" data-act="new" aria-label="新しいテープ" style="background:var(--rec)">●</button>
@@ -222,7 +240,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp";                             // 運用版の目印（テスト版と混ざらない）
-const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163;   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
+const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 600, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
@@ -260,6 +278,8 @@ const P = {
   mk: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm13 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
   tape: '<svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zm2 2v10h16V7zm3.5 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm9 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 12.8h8v1.4H8z"/></svg>',
   chain: '<svg viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M4 5h6l2 2h8v12H4zm8 4-4 4h3v4h2v-4h3z"/></svg>',
+  dl: '<svg viewBox="0 0 24 24"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3zM5 18h14v2H5z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M9 3h6l1 1.5h4V7H4V4.5h4zM5.5 8.5h13l-1 12.5h-11zm4 2.5v7.5h1.8V11zm3.2 0v7.5h1.8V11z"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.5v11h-13V10zm2.5 0h5V7.5a2.5 2.5 0 0 0-5 0z"/></svg>',
   rv: '<svg viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM6 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
@@ -283,12 +303,13 @@ const KEYS = new Map();
 async function aes(k) { if (!KEYS.has(k)) KEYS.set(k, await crypto.subtle.importKey("raw", Sig.unhex(k), "AES-GCM", false, ["encrypt", "decrypt"])); return KEYS.get(k); }
 const ridOf = async k => (await sha256(te.encode("recapp/room/1:" + k))).slice(0, 32);
 async function selfKey() { const ik = await crypto.subtle.importKey("raw", Sig.unhex(SK), "HKDF", false, ["deriveBits"]); return Sig.hex(new Uint8Array(await crypto.subtle.deriveBits({name: "HKDF", hash: "SHA-256", salt: te.encode("recapp/self/1"), info: new Uint8Array(0)}, ik, 256))); }
-async function sealText(rid, x, pk) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: te.encode(pk)}, await aes(ROOMS[rid].k), te.encode(x))), u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12); return b64u(u); }
-async function openText(rid, z, pk) { const u = unb64u(z); return td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: u.subarray(0, 12), additionalData: te.encode(pk)}, await aes(ROOMS[rid].k), u.subarray(12))); }
+const sealText = (rid, x, pk) => sealTextK(ROOMS[rid].k, x, pk), openText = (rid, z, pk) => openTextK(ROOMS[rid].k, z, pk);
+async function sealTextK(k, x, pk) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: te.encode(pk)}, await aes(k), te.encode(x))), u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12); return b64u(u); }
+async function openTextK(k, z, pk) { const u = unb64u(z); return td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: u.subarray(0, 12), additionalData: te.encode(pk)}, await aes(k), u.subarray(12))); }
 function box(type, body) { const b = new Uint8Array(8 + body.length), v = new DataView(b.buffer); v.setUint32(0, b.length); for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i); b.set(body, 8); return b; }
 const FTYP = box("ftyp", new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31]));
-async function sealBlob(rid, blob) {   // 置き場が受け取りやすいよう、鍵をかけた中身を MP4 の形の箱に入れる（置き場にも中身は分からない）
-  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aes(ROOMS[rid].k), await blob.arrayBuffer())), body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+async function sealBlob(k, blob) {   // 置き場が受け取りやすいよう、鍵をかけた中身を MP4 の形の箱に入れる（置き場にも中身は分からない）。k：そのテープの鍵
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aes(k), await blob.arrayBuffer())), body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
   return new Blob([FTYP, box("free", body)], {type: "video/mp4"});
 }
 async function openBlob(k, ab) { const u = new Uint8Array(ab), v = new DataView(ab), skip = v.getUint32(0), n = v.getUint32(skip), body = u.subarray(skip + 8, skip + n); return crypto.subtle.decrypt({name: "AES-GCM", iv: body.subarray(0, 12)}, await aes(k), body.subarray(12)); }
@@ -300,13 +321,23 @@ async function addRoom(k, self, quiet) {   // 鍵を持つ（リンクを開い�
   return rid;
 }
 async function newRoom() { return addRoom(Sig.hex(crypto.getRandomValues(new Uint8Array(32)))); }
-async function putIn(rid, kind, o, tags) {   // 範囲があれば、中身に鍵をかけ、どのテープの続きか（e）も書かない
+// テープごとの鍵：非公開・自分だけのテープは、1本ずつ別の鍵（kt）で封をする。鍵は「鍵の束」（範囲の鍵で封をした、差しかえ式の記録）に入れて配る
+// 消すときは、束からその鍵を外して差しかえる。中継は古い束を残さないので、消すように頼むのを断る中継があっても、テープも音も開けられなくなる
+const BUND = new Map(), PENDK = new Map();   // BUND：「書いた人:範囲」→ {at, id, keys}・PENDK：鍵がまだ届いていないテープ
+const bkey = (pk, rid) => pk + ":" + rid;
+const keyOfTape = (pk, rid, kid) => { const b = BUND.get(bkey(pk, rid)); return b ? b.keys.get(kid) : ""; };
+async function putBundle(rid, add, kt, del) {   // 自分の鍵の束を差しかえる
+  const b = BUND.get(bkey(ME, rid)), keys = new Map(b ? b.keys : []); if (add) keys.set(add, kt); if (del) keys.delete(del);
+  return put(SK, KK, JSON.stringify({v: 6, z: await sealText(rid, JSON.stringify({v: 6, keys: Object.fromEntries(keys)}), ME)}), [["d", rid], ["z", rid]], Math.max(now(), b ? b.at + 1 : 0));
+}
+async function putIn(rid, kind, o, tags, kid, kt) {   // 範囲があれば、中身に鍵をかけ、どのテープの続きか（e）も書かない
   if (!rid) return put(SK, kind, JSON.stringify(o), tags);
+  if (kt) return put(SK, kind, JSON.stringify({v: 6, k: kid, y: await sealTextK(kt, JSON.stringify(o), ME)}), [["z", rid]]);
   return put(SK, kind, JSON.stringify({v: 6, z: await sealText(rid, JSON.stringify(o), ME)}), [["z", rid]]);
 }
 const scopeOf = it => !it || !it.room ? "pub" : it.room === SELF ? "self" : "priv";
 const SCOPES = {pub: "公開", priv: "非公開", self: "自分だけ"};
-function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
+function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR, KK], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
 let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
 function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
@@ -341,12 +372,12 @@ function parseThing(ev, o, rid) {
   const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && (HEX.test(x) || /^flat:[0-9a-f]{64}$/.test(x))))].slice(0, 40) : [];
   const mx = {}; if (on && o.mx && typeof o.mx === "object") for (const [k, v] of Object.entries(o.mx).slice(0, 40)) if ((HEX.test(k) || /^flat:[0-9a-f]{64}$/.test(k)) && Array.isArray(v)) mx[k] = [Math.round(clamp(v[0], 0, 2, 1) * 20) / 20, clamp(v[1], 0, 2, 0) | 0];   // 声ごとの音量（0〜2倍）と響き（0〜2）
   if (!snd && !(on && (off.length || flat || Object.keys(mx).length))) return null;
-  if (rid) for (const r of [snd, flat]) if (r) r.k = ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid};
+  if (rid) for (const r of [snd, flat]) if (r) r.k = o.__kt || ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）。テープごとの鍵があれば、それで
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== 5) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await Sig.verifyEvent(ev))) return false;   // 署名と合わない記録は使わない
@@ -358,11 +389,24 @@ async function take(ev, mine) {
   if (DEL.get(ev.id) === ev.pubkey) return false;
   const zt = (ev.tags || []).find(t => t[0] === "z"), rid = zt ? String(zt[1] || "") : "";
   if (zt && (!/^[0-9a-f]{32}$/.test(rid) || ev.kind === KP)) return false;
-  if (ev.kind === KR && !rid) return false;
+  if ((ev.kind === KR || ev.kind === KK) && !rid) return false;
   if (rid && !ROOMS[rid]) { if (LOCKID.size < 3000 && !seen.has(ev.id)) { LOCKID.add(ev.id); if (!LOCKED.has(rid)) LOCKED.set(rid, []); LOCKED.get(rid).push(ev); } return false; }   // 鍵のない範囲：開かずに取っておく（リンクで鍵が届いたら開く）
-  seen.add(ev.id);
-  let o; try { o = JSON.parse(ev.content); if (rid) o = JSON.parse(await openText(rid, String(o.z || ""), ev.pubkey)); } catch (e) { return false; }
+  let o; try { o = JSON.parse(ev.content); } catch (e) { seen.add(ev.id); return false; }
+  if (rid && o && typeof o.y === "string" && (ev.kind === KM || ev.kind === KL)) {   // テープごとの鍵：束から鍵を取って開く（まだ届いていなければ、届くまで取っておく）
+    const kid = String(o.k || ""), kt = /^[0-9a-f]{32}$/.test(kid) ? keyOfTape(ev.pubkey, rid, kid) : null;
+    if (kt === null) { seen.add(ev.id); return false; } if (!kt) { if (PENDK.size < 3000) PENDK.set(bkey(ev.pubkey, rid) + ":" + kid, ev); return false; }
+    seen.add(ev.id); try { o = {...JSON.parse(await openTextK(kt, o.y, ev.pubkey)), __kid: kid, __kt: kt}; } catch (e) { return false; }
+  } else { seen.add(ev.id); if (rid) try { o = JSON.parse(await openText(rid, String(o.z || ""), ev.pubkey)); } catch (e) { return false; } }
   if (!o || o.v !== 6) return false;
+  if (ev.kind === KK) {   // 鍵の束：その人のいちばん新しいものだけ。外された鍵のテープは忘れ、届いていたテープは開く
+    if ((ev.tags.find(t => t[0] === "d") || [])[1] !== rid) return false;
+    const b = bkey(ev.pubkey, rid), old = BUND.get(b); if (old && (old.at > ev.created_at || (old.at === ev.created_at && old.id <= ev.id))) return false;
+    const keys = new Map(); if (o.keys && typeof o.keys === "object") for (const [k, v] of Object.entries(o.keys).slice(0, 3000)) if (/^[0-9a-f]{32}$/.test(k) && HEX.test(String(v))) keys.set(k, v);
+    BUND.set(b, {at: ev.created_at, id: ev.id, keys}); if (old) unkeep(old.id); keep(ev);
+    let n = 0; for (const [id, it] of items) if (it.kid && it.pk === ev.pubkey && it.room === rid && !keys.has(it.kid)) { items.delete(id); unkeep(id); n++; }
+    for (const kid of keys.keys()) { const pk = b + ":" + kid, e = PENDK.get(pk); if (e) { PENDK.delete(pk); await take(e, true); } }
+    if (n) { iver++; dirty = true; if (CUR && !items.has(CUR.id)) close(); } later(); return true;
+  }
   if (ev.kind === KR) { if (ev.pubkey !== ME || rid !== SELF || !HEX.test(String(o.k || ""))) return false; keep(ev); await addRoom(o.k, false, true); return true; }   // 自分の非公開の鍵の控え
   if (ev.kind === KP) {   // 名前と色：その人のいちばん新しいものだけ
     const old = WHO.get(ev.pubkey); if (old && old.at >= ev.created_at) return false;
@@ -375,7 +419,7 @@ async function take(ev, mine) {
     LINKS.set(k, {id: ev.id, pk: ev.pubkey, at: ev.created_at, a: o.a, b: o.b, room: rid}); keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
   const it = parseThing(ev, o, rid); if (!it) return false; items.set(it.id, it); iver++;
-  keep(ev); dirty = true; if (WANT === ev.id) { WANT = ""; openView(ev.id); } return true;
+  keep(ev); dirty = true; if (WANT && ev.id.startsWith(WANT) && items.has(ev.id)) { WANT = ""; openView(ev.id); } return true;
 }
 const colorOf = pk => { const w = pk && WHO.get(pk); return w && w.c != null ? w.c : hue(pk); };
 const nameOf = pk => { const w = pk && WHO.get(pk); return w ? w.n : ""; };
@@ -574,6 +618,7 @@ async function alignTake(R) {
   const F0 = B[0].f, len = B.reduce((a, b) => a + b.d.length, 0), sr = R.sr, T = Math.round(R.t0 * sr), MAXL = Math.round(.6 * sr);
   const n = F0 + len - T; if (n < sr * .3) return null;
   const y = new Float32Array(n); let o = F0 - T; for (const b of B) { for (let i = 0; i < b.d.length; i++) { const k = o + i; if (k >= 0 && k < n) y[k] = b.d[i]; } o += b.d.length; }
+  B.length = 0;   // 受け取った粒は、1本にしたら手放す（長い録音でも、メモリーを2倍使わない）
   const ps = R.mix ? R.mix.ps : [];
   const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL, R.mix.mon)).getChannelData(0) : null;
   let L = -1, how = "", z = 0;
@@ -642,8 +687,8 @@ function quiet(x, sr, raw) {   // ふつうのボイスレコーダーと同じ�
   const res = new Uint8Array(nf); for (let f = 0; f < nf; f++) { let v = 0, w = 0; for (let i = f * F; i < f * F + F; i++) { v += x[i] * x[i]; w += raw[i] * raw[i]; } res[f] = v < w * .1 ? 1 : 0; }   // 差し引いて 10dB 以上減った＝流した音の名残りだけ
   const on = new Uint8Array(nf), HOLD = 30; let h = 0; for (let f = nf - 1; f >= 0; f--) { if (!res[f]) h = HOLD; else if (h > 0) h--; on[f] = h > 0 || !res[f] ? 1 : 0; }   // 声の前後 0.3秒は触らない
   for (let f = 0, k = 0; f < nf; f++) { if (!res[f]) k = HOLD; else if (k > 0) { k--; on[f] = 1; } }
-  const G = 10 ** (-10 / 20), rate = 1 / (.3 * sr), y = new Float32Array(x.length); let g = 1, ein = 0, eout = 0;
-  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G; g = t > g ? Math.min(t, g + rate) : Math.max(t, g - rate); y[i] = x[i] * g; if (!on[f]) { ein += x[i] * x[i]; eout += y[i] * y[i]; } }
+  const G = 10 ** (-10 / 20), rate = 1 / (.3 * sr), y = x; let g = 1, ein = 0, eout = 0;   // 差し引いたあとの音（この端末で作った写し）に、そのまま書く
+  for (let i = 0; i < x.length; i++) { const f = Math.min(nf - 1, Math.floor(i / F)), t = on[f] ? 1 : G, v = x[i]; g = t > g ? Math.min(t, g + rate) : Math.max(t, g - rate); y[i] = v * g; if (!on[f]) { ein += v * v; eout += y[i] * y[i]; } }
   return {x: y, db: ein > 0 ? 10 * Math.log10(ein / Math.max(eout, 1e-20)) : 0};
 }
 const shift = (x, k) => k > 0 ? (() => { const o = new Float32Array(x.length + k); o.set(x, k); return o; })() : k < 0 ? x.subarray(-k) : x;
@@ -664,15 +709,16 @@ async function packTake(t) {   // 置く形にする：頭の無音は詰めて�
   let pk = 0; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i])); const th = Math.max(.003, pk * .0316);   // いちばん大きい音より 30dB 小さいところまでを「無音」とみる
   const F = Math.round(.01 * t.sr); let f = 0; while ((f + 1) * F < x.length) { let e = 0; for (let i = f * F; i < f * F + F; i++) e = Math.max(e, Math.abs(x[i])); if (e > th) break; f++; }
   const cut = Math.max(0, f * F - Math.round(.05 * t.sr)); if (cut > t.sr) { x = x.subarray(cut); o += Math.round(cut / t.sr * 1000); }   // 1秒より長い無音だけ詰める（ラジオのリレーのとき軽い）
-  x = Float32Array.from(x); const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに（上げ下げは 12dB まで。部屋の雑音まで持ち上げない）
+  const L0 = lufs([x], t.sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (let i = 0; i < x.length; i++) x[i] *= g;   // 小さい声も大きい声も、同じくらいの大きさに（上げ下げは 12dB まで。部屋の雑音まで持ち上げない）
   const lim = limit([x], t.sr, 10 ** (-1 / 20)); window.__lastPack = {L0: Math.round(L0 * 10) / 10, L1: Math.round(lufs([x], t.sr) * 10) / 10, lim: Math.round(lim * 10) / 10};
   if (window.__T) window.__lastPackX = x;
   const d = Math.max(.5, Math.round(x.length / t.sr * 10) / 10); return {...(await packPcm(x, t.sr, d)), o, d};
 }
-async function packPcm(x, sr, d) {   // 1本の音を置く形に。長ければ、前後を少し重ねて、1分ずつの切れ端に刻む（1つずつ小さく・置き場に入る大きさ）
-  if (d <= CHQ * 1.25) return {blob: await encode([x], sr)};
+async function packPcm(x, sr, d) {   // 1本の音を置く形に（x：1本の音、または左右の並び）。長ければ、前後を少し重ねて、1分ずつの切れ端に刻む（1つずつ小さく・置き場に入る大きさ）
+  const chs = Array.isArray(x) ? x : [x]; x = chs[0];
+  if (d <= CHQ * 1.25) return {blob: await encode(chs, sr)};
   const q = CHQ, ov = OVL(q), N = Math.ceil(d / q - 1e-6), bl = [];
-  for (let i = 0; i < N; i++) { const a = Math.round((i ? i * q - ov : 0) * sr), z = i < N - 1 ? Math.min(x.length, Math.round(((i + 1) * q + ov) * sr)) : x.length; bl.push(await encode([x.subarray(a, z)], sr)); }
+  for (let i = 0; i < N; i++) { const a = Math.round((i ? i * q - ov : 0) * sr), z = i < N - 1 ? Math.min(x.length, Math.round(((i + 1) * q + ov) * sr)) : x.length; bl.push(await encode(chs.map(c => c.subarray(a, z)), sr)); }
   return {pieces: bl, q};
 }
 async function encode(chs, sr) { if (window.AudioEncoder && window.AudioData) { try { return await opusWebm(chs, sr); } catch (e) {} } return wavOf(chs, sr); }
@@ -714,8 +760,10 @@ function wavOf(chs, sr) { const C = chs.length, n = chs[0].length, b = new DataV
 function lufs(chs, sr) {   // BS.1770 の重みで、大きさを測る（48kHz で書き出すので、48kHz の係数）
   const K = [[1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, .73248077421585], [1, -2, 1, -1.99004745483398, .99007225036621]];
   const n = chs[0].length, B = Math.round(.4 * sr), H = Math.round(.1 * sr), z = new Float64Array(Math.ceil(n / H) + 1);
-  for (const x of chs) { let y = Float64Array.from(x); for (const [b0, b1, b2, a1, a2] of K) { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < n; i++) { const v = y[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; } }
-    for (let i = 0; i < n; i++) z[Math.floor(i / H)] += y[i] * y[i]; }
+  for (const x of chs) {   // 2段の重みを、写しを作らずに1回で通す（長い録音でも、端末のメモリーを使わない）
+    const [p, q] = K; let px1 = 0, px2 = 0, py1 = 0, py2 = 0, qx1 = 0, qx2 = 0, qy1 = 0, qy2 = 0;
+    for (let i = 0; i < n; i++) { const v = x[i], a = p[0] * v + p[1] * px1 + p[2] * px2 - p[3] * py1 - p[4] * py2; px2 = px1; px1 = v; py2 = py1; py1 = a;
+      const o = q[0] * a + q[1] * qx1 + q[2] * qx2 - q[3] * qy1 - q[4] * qy2; qx2 = qx1; qx1 = a; qy2 = qy1; qy1 = o; z[Math.floor(i / H)] += o * o; } }
   const bl = []; for (let j = 0; (j + 4) * H <= n || (j === 0 && n > 0); j++) { let e = 0; for (let k = j; k < j + 4 && k < z.length; k++) e += z[k]; bl.push(e / Math.min(B, n)); }
   const L = e => -.691 + 10 * Math.log10(e + 1e-20), a = bl.filter(e => L(e) > -70); if (!a.length) return -70;
   const r = L(a.reduce((x, y) => x + y, 0) / a.length) - 10, g = a.filter(e => L(e) > r); return L(g.reduce((x, y) => x + y, 0) / g.length);
@@ -754,9 +802,74 @@ async function delTape(id) {   // 🗑 消す（自分のテープだけ）：�
   const it = items.get(id); if (!it || it.pk !== ME) return;
   if (DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度 🗑 を押すと、このテープを消します"); }
   DELARM = ""; const refs = [it.snd, it.flat].flatMap(refsOf);
+  if (it.kid) await putBundle(it.room, null, null, it.kid);   // 鍵を捨てる（束から外して差しかえる）：中継が消すのを断っても、もう開けない
   await put(SK, 5, "", [["e", id], ["k", String(KM)]]);
   close(); const n = await unstore(refs).catch(() => 0);
-  toast(`🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
+  toast(it.kid ? "🗑 消しました（このテープの鍵を捨てたので、残っていても、もうだれも開けません）" : `🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
+}
+// ---------- ファイル：取り込む・書き出す（どちらも、この端末の中だけ。Mediabunny はこのサイトに置いたものを、使うときだけ読む） ----------
+const MB_URL = "vendor/mediabunny.min.mjs"; let MB = null;
+const mb = async () => MB || (MB = await import(new URL(MB_URL, location.href).href));
+async function decodeFile(f, max) {   // 音・動画のファイルから、音だけを取り出す（2ch まで・はじめの max 秒まで）
+  try {
+    const M = await mb(), input = new M.Input({source: new M.BlobSource(f), formats: M.ALL_FORMATS}), at = await input.getPrimaryAudioTrack();
+    if (!at) throw new Error("none"); if (!(await at.canDecode())) throw new Error("dec");
+    const dur = Math.min(await input.computeDuration(), max), sr = at.sampleRate, C = Math.min(2, at.numberOfChannels), n = Math.ceil(dur * sr), chs = Array.from({length: C}, () => new Float32Array(n));
+    for await (const w of new M.AudioBufferSink(at).buffers(0, dur)) { const b = w.buffer, off = Math.round(w.timestamp * sr); for (let k = 0; k < C; k++) { let x = b.getChannelData(Math.min(k, b.numberOfChannels - 1)), o = off; if (o < 0) { x = x.subarray(-o); o = 0; } if (o < n) chs[k].set(x.subarray(0, n - o), o); } }
+    return {chs, sr, full: await input.computeDuration()};
+  } catch (e) {   // 読めないときは、ブラウザの音の読み込みで
+    const b = await ac().decodeAudioData(await f.arrayBuffer()), n = Math.min(b.length, Math.ceil(max * b.sampleRate));
+    return {chs: Array.from({length: Math.min(2, b.numberOfChannels)}, (_, k) => b.getChannelData(k).slice(0, n)), sr: b.sampleRate, full: b.duration};
+  }
+}
+let IMPORTING = false;
+async function importFile(f) {   // 📁 ファイルから入れる：いまの位置に、声と同じように置く（✓ を押すまで、この端末の中だけ）
+  if (!f || IMPORTING || recState || hasDraft()) return; IMPORTING = true; stopAll(); drawRec(); toast("ファイルから音を取り出しています…（この端末の中だけで）");
+  try {
+    const {chs, sr, full} = await decodeFile(f, RECMAX); if (!chs.length || chs[0].length < sr * .3) throw new Error("short");
+    const L0 = lufs(chs, sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= g; limit(chs, sr, 10 ** (-1 / 20));   // 録音と同じ大きさに
+    const d = Math.max(.5, Math.round(chs[0].length / sr * 10) / 10), P = PH;
+    draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : (LS.get("scope", "pub") in SCOPES ? LS.get("scope", "pub") : "pub")};
+    draft.snd = {imp: clean(f.name, 60), chs, sr, d, pk: packPcm(chs, sr, d).then(p => ({...p, o: 0, d})).catch(() => null)};
+    window.__lastImport = {C: chs.length, sr, d};
+    if (full > RECMAX + 1) toast(`はじめの ${Math.round(RECMAX / 60)} 分を取り込みました`);
+  } catch (e) { draft = null; toast("⚠ このファイルから音を取り出せませんでした"); }
+  finally { IMPORTING = false; drawTape(); drawRec(); }
+}
+let SHP = null;   // 共有・保存の小さな板：null（閉じている）・{}（開いている）・{busy}・{file}
+function drawShp() {   // ⤴ の板：リンクを送る・音のファイルにする・ファイルから入れる（その場でできるものだけ並べる）
+  const el = $("shp"), sb = document.querySelector('.bar [data-act="share"]'); if (!el) return;
+  if (sb) { sb.classList.toggle("on", !!SHP); sb.setAttribute("aria-expanded", String(!!SHP)); }
+  if (!SHP) { el.hidden = true; el.innerHTML = ""; return; } el.hidden = false; const sc = CUR ? scopeOf(CUR) : "";
+  const row = (a, icon, t, d, x = "") => `<button class="shr" data-act="${a}" ${x}><span class="shi">${P[icon]}</span><span class="sht"><b>${t}</b><small>${d}</small></span><span class="shc" aria-hidden="true">›</span></button>`;
+  el.innerHTML = SHP.file ? `<div class="shw"><span class="shn">${P.dl}${esc(SHP.file.name)}（${(SHP.file.size / 1048576).toFixed(1)}MB）</span><button class="vbtn" data-act="shsend">送る</button><button class="vbtn" data-act="shsave">保存する</button></div>`
+    : SHP.busy ? `<div class="shw"><span class="shn">音のファイルを作っています… ${SHP.busy}</span></div>`
+    : `<p class="shh">えらんでください</p>${CUR && sc !== "self" ? row("shlink", "share", "リンクを送る", sc === "priv" ? "非公開：リンクを受け取った人だけが聞けます" : "だれでも聞けます") : ""}${CUR ? row("shfile", "dl", "音のファイルにする", "いま聞いている形で、送る・保存する" + (sc === "pub" ? "" : "。ファイルには鍵がかかりません。送る相手に気をつけてください")) : ""}${row("file", "file", "ファイルから入れる", "端末の音や動画から、音だけを取り出します（この端末の中で）", recState || hasDraft() || IMPORTING ? "disabled" : "")}`;
+  if (sb) { const r = sb.getBoundingClientRect(), q = el.getBoundingClientRect(); if (q.width) el.style.setProperty("--ax", Math.max(12, q.right - (r.left + r.width / 2) - 8) + "px"); }
+}
+async function exportTape() {   // いま聞いている形（止めた声・音量・響き）のまま、1つの音のファイルにする（AAC の m4a。使えない端末は Opus・WAV）
+  if (!CUR || (SHP && SHP.busy)) return; const id = CUR.id; SHP = {busy: "（音を集めています）"}; drawShp(); stopAll();
+  try {
+    const ls = pieces(lsFrom(liveLs(), 0)); let k = 0; const bs = await Promise.all(ls.map(l => bufOf(l.snd).then(b => { if (SHP && SHP.busy) { SHP.busy = `${++k} / ${ls.length}`; drawShp(); } return b; })));
+    if (!CUR || CUR.id !== id) return; if (!ls.length || bs.some(b => !b)) throw new Error("取れない音");
+    const ps = ls.map((l, i) => ({b: bs[i], g: l.g, rv: l.rv || 0, o: l.o || 0, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})), sr = 48000;
+    SHP.busy = "（まとめています）"; drawShp();
+    const mix = await mixDown(ps, sr, 2, Math.ceil((spanOf(ps) + (ps.some(p => p.rv) ? 1.6 : .05)) * sr)), chs = [mix.getChannelData(0), mix.getChannelData(1)]; limit(chs, sr, 10 ** (-1 / 20));
+    const name = (clean(CUR.w, 40).replace(/[\\/:*?"<>|]/g, "") || "Tape chat") , f = await encodeFile(chs, sr, name);
+    if (!CUR || CUR.id !== id) return; SHP = {file: f}; window.__lastExport = {name: f.name, type: f.type, size: f.size}; drawShp();
+  } catch (e) { SHP = null; drawShp(); toast("⚠ 音のファイルを作れませんでした（つながりを確かめて、もう一度）"); }
+}
+async function encodeFile(chs, sr, name) {
+  try {
+    const M = await mb();
+    for (const [codec, Fm, ext, type] of [["aac", M.Mp4OutputFormat, "m4a", "audio/mp4"], ["opus", M.WebMOutputFormat, "webm", "audio/webm"]]) {
+      if (!(await M.canEncodeAudio(codec, {numberOfChannels: 2, sampleRate: sr, bitrate: 192000}).catch(() => false))) continue;
+      const out = new M.Output({format: new Fm(), target: new M.BufferTarget()}), src = new M.AudioBufferSource({codec, bitrate: 192000}); out.addAudioTrack(src); await out.start();
+      const S = sr * 5; for (let i = 0; i < chs[0].length; i += S) { const n = Math.min(S, chs[0].length - i), b = new AudioBuffer({numberOfChannels: 2, length: n, sampleRate: sr}); chs.forEach((x, c) => b.copyToChannel(x.subarray(i, i + n), c)); await src.add(b); }
+      await out.finalize(); return new File([out.target.buffer], `${name}.${ext}`, {type});
+    }
+  } catch (e) {}
+  return new File([wavOf(chs, sr)], `${name}.wav`, {type: "audio/wav"});
 }
 
 // ---------- テープ（ひとつの画面：声の横棒・いまの位置・▶・●） ----------
@@ -773,15 +886,17 @@ const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.
 const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep));
 function openView(id) {
   $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
-  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = "";
+  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = ""; SHP = null;
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
   const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [], t = it ? titleOf(it) : "";
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="テープ">
-    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${it ? (it.room === SELF ? "" : ib("share", "share", it.room ? "共有（非公開：リンクを送った人だけ）" : "共有")) + (it.pk === ME ? ib("del", "trash", "消す（自分のテープ）") : "") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
+    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${ib("share", "share", it ? "共有・保存・ファイル" : "ファイルから入れる", `aria-expanded="${!!SHP}"`)}${it ? (it.pk === ME ? ib("del", "trash", "消す（自分のテープ）") : "") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
+    <div class="shp" id="shp" role="menu" aria-label="共有・ファイル" hidden></div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
     <div class="tape"><div class="strip"><div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="聞く位置" aria-valuemin="0"></div><div id="lanes"></div><i class="head" id="head"><b></b></i></div><div class="tm"><span id="pos">0:00</span><span id="len">0:00</span></div></div>
+    <input type="file" id="fi" accept="audio/*,video/*" hidden>
     <div class="vc" id="vc" hidden></div>
     <p class="hint" id="hint"></p>
     <div class="tp" id="tp"></div>
@@ -830,6 +945,7 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
     : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
     : draft && draft.link ? ["ok", `⛓ 「${esc(titleOf(items.get(draft.link)) || "名前のないテープ")}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>`]
     : draft && draft.keep ? ["ok", `${mutes(CUR.id).size ? `止めた声（${mutes(CUR.id).size}つ）を外して、` : ""}いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
+    : d && d.imp ? ["ok", `✓ 取り込みました（${esc(d.imp)}・${secOf(d.d)}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b><small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
     : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b><small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
     : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。${{pub: "だれでも聞けて、この上に録れます", priv: "共有（⤴）でリンクを送った人だけが聞けて、この上に録れます", self: "あなただけが聞けます"}[scopeOf(CUR)]}`])
     : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
@@ -845,6 +961,7 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
   const on = PLAY || LOADING, pl = cap(ib(on ? "stop" : "play", on ? "stop" : "play", on ? "止める" : "聞く", LOADING ? 'aria-busy="true"' : "", "big" + (LOADING ? " ld" : "")), LOADING ? "読み込み中" : on ? "止める" : "聞く");
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
+  else if (IMPORTING) el.innerHTML = `<div class="tim" aria-label="ファイルから取り出しています">…</div>`;
   else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
   else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
   else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
@@ -889,7 +1006,7 @@ async function playFrom(P) {   // いまの位置から流す（録った声・�
   } finally { if (LOADING === my) { LOADING = 0; drawRec(); if (PLAY) tick(); } }
 }
 const stopAll = () => { stop(); PT++; LOADING = 0; PLAY = null; cancelAnimationFrame(raf); };
-async function draftBuf() { const t = draft && draft.snd; if (!t) return null; const c = ac(); if (t.pcm) { const x = await takePcm(t), b = c.createBuffer(1, x.length, t.sr); b.copyToChannel(x, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
+async function draftBuf() { const t = draft && draft.snd; if (!t) return null; const c = ac(); if (t.chs) { const b = c.createBuffer(t.chs.length, t.chs[0].length, t.sr); t.chs.forEach((x, k) => b.copyToChannel(x, k)); return b; } if (t.pcm) { const x = await takePcm(t), b = c.createBuffer(1, x.length, t.sr); b.copyToChannel(x, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
 let STARTING = false;
 async function recHere() {   // ● いまの位置から、いま聞こえている声を流しながら録る
   if (STARTING || recState) return; STARTING = true; try { await recHere0(); } finally { STARTING = false; }
@@ -913,22 +1030,25 @@ async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
   if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub";
   const o = {v: 6}; SENDING = true; drawRec(); let rid = par ? par.room : sc === "self" ? SELF : "";
-  const up = async b => store(rid ? await sealBlob(rid, b) : b, SK);   // 非公開・自分だけは、鍵をかけてから置く
+  let kt = "", kid = "";   // 非公開・自分だけ：このテープだけの鍵
+  const up = async b => store(rid ? await sealBlob(kt, b) : b, SK);   // 非公開・自分だけは、このテープの鍵をかけてから置く
   const putSnd = async pk => { if (!pk.pieces) { const r = await up(pk.blob); return {u: r.u, x: r.x, m: r.m}; }   // 切れ端は2つずつ置く
     const rs = []; for (let i = 0; i < pk.pieces.length; i += 2) rs.push(...await Promise.all(pk.pieces.slice(i, i + 2).map(up))); return {u: rs[0].u, x: rs[0].x, m: rs[0].m, q: pk.q, c: rs.map(r => ({x: r.x, m: r.m}))}; };
   try {
     if (sc === "priv" && !par) rid = await newRoom();
-    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
+    if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
+    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!draft.keep) throw new Error("x");
     const w = clean(draft.w, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
-  const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : []);
+  if (rid) await putBundle(rid, kid, kt);   // 鍵を束に入れてから、テープを送る
+  const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
   SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
 }
 async function share(id) {   // 非公開のテープは、鍵をリンクの # の後ろに入れる（リンクを受け取った人だけが開ける）
   const it = items.get(id); if (it && it.room === SELF) return toast("自分だけのテープは、共有できません");
-  const url = location.href.split("#")[0] + "#" + id + (it && it.room ? "-" + b64u(Sig.unhex(ROOMS[it.room].k)) : "");
+  const url = location.href.split("#")[0] + "#" + b64u(Sig.unhex(id.slice(0, 16))) + (it && it.room ? "-" + b64u(Sig.unhex(ROOMS[it.room].k)) : "");   // 印は頭の8バイトだけ（11文字）。前の長いリンクも開ける
   try { if (navigator.share) { await navigator.share({url}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url); toast("⤴ リンクを写しました"); } catch (e) { toast(url); }
 }
@@ -985,6 +1105,7 @@ function openWho(pk, src = "") {
   </div>`;
 }
 document.addEventListener("change", async e => {
+  if (e.target.id === "fi") { const f = e.target.files[0]; e.target.value = ""; return importFile(f); }
   if (e.target.id !== "pf" || !e.target.files[0]) return;
   try { PIC = await squarePic(e.target.files[0]); $("picv").innerHTML = `<i class="fc big" style="background:hsl(${PIC.c ?? colorOf(ME)} 45% 52%)"><img src="${PIC.url}" alt=""></i>`; }
   catch (x) { PIC = null; toast("⚠ この写真は使えません"); }
@@ -1012,8 +1133,8 @@ async function prfGet(allow) {
 }
 async function passkeySave() {
   if (!passkeyOK()) throw new Error("この端末・ブラウザはパスキーに対応していません");
-  const nm = "recapp・" + (nameOf(ME) || ME.slice(0, 8));
-  const cred = await navigator.credentials.create({publicKey: {rp: {name: "recapp", id: location.hostname}, challenge: crypto.getRandomValues(new Uint8Array(32)), user: {id: Sig.unhex(ME), name: nm, displayName: nm},
+  const nm = "Tape chat・" + (nameOf(ME) || ME.slice(0, 8));
+  const cred = await navigator.credentials.create({publicKey: {rp: {name: "Tape chat", id: location.hostname}, challenge: crypto.getRandomValues(new Uint8Array(32)), user: {id: Sig.unhex(ME), name: nm, displayName: nm},
     pubKeyCredParams: [{type: "public-key", alg: -7}, {type: "public-key", alg: -257}], authenticatorSelection: {residentKey: "required", requireResidentKey: true, userVerification: "required"}, extensions: {prf: {eval: {first: SALT}}}}});
   const ex = cred.getClientExtensionResults().prf || {}; let prf = ex.results && ex.results.first ? new Uint8Array(ex.results.first) : null;
   if (!prf) { if (ex.enabled === false) throw new Error("このパスキーでは守れません（この端末は未対応）"); prf = (await prfGet(new Uint8Array(cred.rawId))).prf; }
@@ -1026,7 +1147,7 @@ function askBackup(pk) { const s = JSON.stringify(["REQ", "kb", {kinds: [KB], au
 async function passkeyRestore(wait = 8000) {
   if (!passkeyOK()) throw new Error("この端末・ブラウザはパスキーに対応していません");
   const {cred, prf} = await prfGet(null); if (!prf) throw new Error("このパスキーでは戻せません（この端末は未対応）");
-  const pk = Sig.hex(new Uint8Array(cred.response.userHandle || [])); if (!HEX.test(pk)) throw new Error("recapp のパスキーではありません");
+  const pk = Sig.hex(new Uint8Array(cred.response.userHandle || [])); if (!HEX.test(pk)) throw new Error("Tape chat のパスキーではありません");
   if (pk === ME) return false;
   askBackup(pk); const t0 = Date.now(); while (!KBS.has(pk) && Date.now() - t0 < wait) { await new Promise(r => setTimeout(r, 300)); if ((Date.now() - t0) % 3000 < 300) askBackup(pk); }
   const ev = KBS.get(pk); if (!ev) throw new Error("控えが中継に見つかりません（つながる場所で、もう一度）");
@@ -1066,25 +1187,24 @@ let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 // ---------- 注意・しくみ ----------
 const CAUTION = `<ul class="cau">
   <li><b>18歳未満の人は使わないでください。</b></li>
-  <li><b>自分の声・自分で作った音か、使ってよいと許されているものだけ</b>を録ってください。ほかの人の曲を流しながら録ると、権利の問題になります。</li>
-  <li>送るときに、だれが聞けるかを選べます。<b>公開</b>はだれでも聞いて、その上に録れます。<b>非公開</b>は共有（⤴）でリンクを送った人だけ、<b>自分だけ</b>はあなただけ（どちらも、この端末で鍵をかけてから置きます。いつ・どのくらいの大きさのものを送ったかは、鍵をかけても見えます）。</li>
-  <li>自分のテープは <b>🗑 消す</b> で、中継と置き場に消すように頼めます。<b>ただし、残ることがあります</b>（頼みに応じないところ・聞いた人が保存したもの・ほかの人が自分のテープに1本にまとめた声）。名前・住所など、個人のことは話さないでください。</li>
-  <li>録音は、✓ を押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置きます。</li>
-  <li>聞きたくないテープは <b>かくす</b> で、自分の画面ではぼかせます。</li>
-  <li><b>違法なものや、人を傷つける使い方が目立つようになったときは、このアプリの公開をやめることがあります。</b>そのときも、記録は残ります。</li>
-  <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません。知らせとして受け取ります）。</li>
+  <li>自分の声・音か、使ってよいと許されたものだけを録ってください。本名・住所など、個人のことは話さないでください。</li>
+  <li><b>公開で送ったものは、🗑 で消すように頼めますが、残ることがあります。</b>非公開・自分だけは、消すと鍵を捨てるので、だれも開けなくなります。</li>
+  <li>置き場は無料のサービスです。大事な録音は、手元にも残してください。</li>
+  <li><b>違法なものや、人を傷つける使い方が目立つときは、公開をやめることがあります。</b></li>
+  <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません）。</li>
 </ul>`;
 const LEG = (k, t) => `<p style="display:flex;gap:10px;align-items:center"><span class="ib" style="width:34px;height:34px;pointer-events:none;flex:none">${P[k] || k}</span><span>${t}</span></p>`;
-function openInfo(first) {
+function openInfo(first) {   // ご案内（はじめて開いたときも、i からも、同じもの。#info でだれでも開ける）
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false;
-  sh.innerHTML = `<div class="sh info" role="dialog" aria-label="しくみ">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
-    <h2 style="margin:0">recapp</h2>
-    <p>声のテープです。登録も運営もありません。使い方は、3つだけ。</p>
-    ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
-    ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。<b>⛓ つなぐ</b>で、ほかのテープをこのテープのあとにつづくよう結べます（テープはそれぞれそのまま）。声の横棒を押して止め、<b>残す</b>を押すと、止めた声を外したテープを録らずに残せます")}
-    ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
-    <p><b>人はアイコンで</b>：声の頭や、テープの上に並ぶアイコンを押すと、その人のプロフィール。その人が録ったテープが並び、押した声が録られたテープがいちばん上に出ます（元をたどる）。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
-    <p>右上の<b>名前</b>で、アイコンの写真と名前をきめられます（なくてもよい）。<b>パスキーで守る</b>と、ほかのブラウザ・機種でも同じあなたで使えます（前に使っていた人は、そこの「パスキーで戻る」）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
+  sh.innerHTML = `<div class="sh info" role="dialog" aria-label="ご案内">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
+    <h2 class="glogo" style="margin:0"><svg class="lg" role="img" aria-label="Tape chat"><use href="#tc"/></svg></h2>
+    <p>みんなで声と音を重ねていくテープです。登録はいりません。</p>
+    ${LEG("play", "<b>聞く</b>：テープを開いて <b>▶</b>")}
+    ${LEG("rec", "<b>録る</b>：<b>●</b> で、聞きながら重ねて録る。途中なら<b>いっしょに</b>、最後なら<b>続き</b>（1回10分まで）")}
+    ${LEG("send", "<b>送る</b>：よければ <b>✓</b>。元のテープは残ります")}
+    <p class="sub">⤴ 共有（リンク・音のファイル・ファイルから入れる）・⛓ つなぐ・🗑 消す。ボタンは長押しすると説明が出ます。右上の名前から、パスキーで守るとほかの端末でも使えます。</p>
+    <h3>だれが聞けるか</h3>
+    <p class="sub"><b>公開</b>：だれでも<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ（非公開・自分だけは、この端末で鍵をかけてから置きます）</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -1100,13 +1220,14 @@ document.addEventListener("click", async e => {
   if (a === "close") { if (recState) await recStop(); const bk = $("sheet").dataset.back; if (bk && items.has(bk) && !CUR) { $("sheet").dataset.back = ""; openView(bk); } else close(); }
   else if (a === "info") openInfo(false);
   else if (a === "scope") { if (draft && !CUR) { draft.scope = b.dataset.v in SCOPES ? b.dataset.v : "pub"; LS.set("scope", draft.scope); drawRec(); } }
-  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); const h = LINK0; LINK0 = ""; openLink(h); }
+  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); const h = LINK0; LINK0 = ""; if (h !== "info") openLink(h); }
   else if (a === "new") openView("");
   else if (a === "up") openView(b.dataset.id);
   else if (a === "play") { SENT = ""; LINKED = false; playFrom(PH); }
   else if (a === "stop") { stopAll(); drawRec(); }
-  else if (a === "rec") { if (!S.seen) return; SENT = ""; await recHere(); }
+  else if (a === "rec") { if (!S.seen) return; SENT = ""; if (SHP) { SHP = null; drawShp(); } await recHere(); }
   else if (a === "recstop") await recStop();
+  else if (a === "file") { SHP = null; drawShp(); const i = $("fi"); if (i) { i.value = ""; i.click(); } }
   else if (a === "retake") { stopAll(); if (draft && draft.snd) PH = draft.P; draft = null; drawTape(); drawRec(); }
   else if (a === "keep") { if (!changed()) return; stopAll(); SENT = ""; PICK = false; draft = {P: 0, keep: true}; drawTape(); drawRec(); }
   else if (a === "post") { b.disabled = true; try { await post(); } finally { b.disabled = false; } }
@@ -1114,7 +1235,12 @@ document.addEventListener("click", async e => {
   else if (a === "vsel") { if (recState || !CUR || hasDraft()) return; VSEL = VSEL === b.dataset.id ? "" : b.dataset.id; drawTape(); }
   else if (a === "vmute") { if (!CUR || !VSEL) return; const m = mutes(CUR.id), x = VSEL; if (m.has(x)) m.delete(x); else m.add(x); const t = tweaks(CUR.id).get(x), a0 = curLs().find(v => v.id === x) || {}; liveSet(x, {on: !m.has(x), g: t ? t[0] : a0.g || 1, rv: t ? t[1] : a0.rv || 0}); drawTape(); drawRec(); toast(m.has(x) ? "この声を止めました" : "この声を鳴らします"); }
   else if (a === "vrv") { if (!CUR || !VSEL) return; const t = tweaks(CUR.id).get(VSEL), a0 = curLs().find(v => v.id === VSEL) || {}; setTweak(VSEL, t ? t[0] : (a0.g == null ? 1 : a0.g), +b.dataset.v); drawVc(); drawRec(); }
-  else if (a === "share") share(id);
+  else if (a === "share") { SHP = SHP ? null : {}; drawShp(); }
+  else if (a === "shlink") { SHP = null; drawShp(); share(id); }
+  else if (a === "shfile") exportTape();
+  else if (a === "shsend" || a === "shsave") { const f = SHP && SHP.file; if (!f) return;
+    if (a === "shsend" && navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: f.name}); } catch (e) {} }
+    else { const u = URL.createObjectURL(f), l = document.createElement("a"); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); if (a === "shsend") toast("送る画面が使えないので、保存しました"); } }
   else if (a === "del") { if (CUR) await delTape(CUR.id); }
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
@@ -1135,7 +1261,7 @@ document.addEventListener("pointerdown", e => { if (e.target.id !== "ruler" || r
 document.addEventListener("pointermove", e => { if (SCRUB) scrubTo(e.clientX); });
 document.addEventListener("pointerup", scrubEnd); document.addEventListener("pointercancel", scrubEnd);
 document.addEventListener("keydown", e => { if (e.target.id !== "ruler" || recState || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); setPH(Math.min(+$("lanes").dataset.d || 1, PH + (e.key === "ArrowRight" ? 1 : -1))); SCRUB = true; scrubEnd(); });
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && $("sheet").dataset.view !== h.slice(0, 64)) openLink(h); });
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && (h === "info" || $("sheet").dataset.view !== h.slice(0, 64))) openLink(h); });
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
@@ -1152,10 +1278,13 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
 
 // ---------- はじめ ----------
 let LINK0 = "";   // はじめての人がリンクから来たとき：注意を読んだあと、そのテープを開く
-async function openLink(h) {   // #テープ または #テープ-鍵（非公開）。鍵は覚えたら、アドレスから消す
-  const m = /^([0-9a-f]{64})(?:-([A-Za-z0-9_-]{43}))?$/.exec(h || ""); if (!m) return;
+async function openLink(h) {   // #テープ または #テープ-鍵（非公開）。鍵は覚えたら、アドレスから消す。#info はご案内
+  if (h === "info") return openInfo(false);
+  const m = /^([0-9a-f]{64}|[A-Za-z0-9_-]{11})(?:-([A-Za-z0-9_-]{43}))?$/.exec(h || ""); if (!m) return;
+  let pre = m[1]; if (pre.length === 11) { try { const b = unb64u(pre); if (b.length !== 8) return; pre = Sig.hex(b); } catch (e) { return; } }   // 短いリンク：印の頭16文字
   if (m[2]) { try { const k = unb64u(m[2]); if (k.length === 32) await addRoom(Sig.hex(k)); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search + "#" + m[1]); } catch (e) {} }
-  if (items.has(m[1])) openView(m[1]); else WANT = m[1];
+  const id = items.has(pre) ? pre : [...items.keys()].find(k => k.startsWith(pre));
+  if (id) openView(id); else WANT = pre;
 }
 (async () => {
   await idb(); try { SELF = await addRoom(await selfKey(), true); } catch (e) {}
