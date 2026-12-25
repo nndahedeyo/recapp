@@ -168,10 +168,14 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const sb = fs.readFileSync("/tmp/hk_base.wav"), sx = crypto.createHash("sha256").update(sb).digest("hex"); blobs.set(sx, {body: sb, type: "audio/wav"});
   const a1 = await H(A, async x => { const ev = await Sig.signEvent({kind: 4160, created_at: Math.floor(Date.now() / 1000) - 600, tags: [["t", "recapp-test"]], content: JSON.stringify({v: 6, w: "夏の曲", snd: {u: "https://blossom.primal.net/" + x, x, m: ["https://blossom.primal.net"], d: 8, o: 0, t: "audio/wav"}})}, Sig.newKey()); await window.__take(ev); window.__recapp.draw(); return ev; }, sx).then(ev => (store.push(ev), ev.id));
   await A.click(`#list [data-open="${a1}"]`); await A.click('[data-act="share"]'); await A.click('#shp [data-act="shlink"]'); const link = await A.evaluate(() => navigator.clipboard.readText());
-  check("⤴ 共有で、そのテープへのリンクが写る", link.endsWith("#" + a1), link);
+  const sh1 = Buffer.from(a1.slice(0, 16), "hex").toString("base64url");
+  check("⤴ 共有で、そのテープへの短いリンクが写る（印は11文字）", link.endsWith("#" + sh1) && link.split("#")[1].length === 11, link);
+  await A.click('[data-act="close"]'); await H(A, h => location.hash = h, sh1);
+  check("短いリンクで、そのテープが開く", await until(() => H(A, id => document.getElementById("sheet").dataset.view === id && location.hash === "#" + id, a1)));
+  await A.click('[data-act="close"]');
   // 3) 別の人が共有リンクで開く
   const B = await dev("B", false, "#" + a1);
-  check("共有リンクを開くと、そのテープが開き、声の横棒が1本", await until(() => H(B, id => document.getElementById("sheet").dataset.view === id && document.querySelectorAll("#lanes .ln").length === 1, a1)));
+  check("前の長いリンクでも開き、声の横棒が1本", await until(() => H(B, id => document.getElementById("sheet").dataset.view === id && document.querySelectorAll("#lanes .ln").length === 1, a1)));
   const bb = await B.$('#tp [data-act="rec"]'); const bx = await bb.boundingBox(); await B.mouse.move(bx.x + 20, bx.y + 20); await B.mouse.down(); await sleep(700);
   check("● を長押しすると、短い説明が出る（途中なら いっしょに・最後のあとなら 続き）", /いっしょに.*続き/.test(await H(B, () => (document.querySelector(".tip") || {}).textContent || "")));
   await B.mouse.up(); await sleep(300);
@@ -346,8 +350,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await H(P1, () => window.__recapp.setPH(0)); await P1.click('#tp [data-act="play"]');
     check("送った人は、そのまま聞ける（取って、指紋を確かめ、端末で開く）", await until(() => H(P1, () => window.__recapp.play()), 10000)); await P1.click('#tp [data-act="stop"]');
     await P1.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await P1.click('[data-act="share"]'); await P1.click('#shp [data-act="shlink"]');
-    const link = await H(P1, () => window.__sh), lk = /#([0-9a-f]{64})-([A-Za-z0-9_-]{43})$/.exec(link || "");
-    check("共有のリンクには、テープの印のあとに鍵（# の後ろ）", !!lk && lk[1] === pv, link);
+    const link = await H(P1, () => window.__sh), lk = /#([A-Za-z0-9_-]{11})-([A-Za-z0-9_-]{43})$/.exec(link || "");
+    check("共有のリンクには、短いテープの印のあとに鍵（# の後ろ）", !!lk && Buffer.from(lk[1], "base64url").toString("hex") === pv.slice(0, 16), link);
     await sleep(800);
     check("リンクを持たない人には、一覧にも出ず、開けない", await H(P2, v => !window.__recapp.items.has(v) && !document.querySelector(`#list [data-open="${v}"]`), pv));
     await H(P2, h => location.hash = h, link.split("#")[1]);

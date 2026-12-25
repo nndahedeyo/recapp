@@ -420,7 +420,7 @@ async function take(ev, mine) {
     LINKS.set(k, {id: ev.id, pk: ev.pubkey, at: ev.created_at, a: o.a, b: o.b, room: rid}); keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
   const it = parseThing(ev, o, rid); if (!it) return false; items.set(it.id, it); iver++;
-  keep(ev); dirty = true; if (WANT === ev.id) { WANT = ""; openView(ev.id); } return true;
+  keep(ev); dirty = true; if (WANT && ev.id.startsWith(WANT) && items.has(ev.id)) { WANT = ""; openView(ev.id); } return true;
 }
 const colorOf = pk => { const w = pk && WHO.get(pk); return w && w.c != null ? w.c : hue(pk); };
 const nameOf = pk => { const w = pk && WHO.get(pk); return w ? w.n : ""; };
@@ -1049,7 +1049,7 @@ async function post() {
 }
 async function share(id) {   // 非公開のテープは、鍵をリンクの # の後ろに入れる（リンクを受け取った人だけが開ける）
   const it = items.get(id); if (it && it.room === SELF) return toast("自分だけのテープは、共有できません");
-  const url = location.href.split("#")[0] + "#" + id + (it && it.room ? "-" + b64u(Sig.unhex(ROOMS[it.room].k)) : "");
+  const url = location.href.split("#")[0] + "#" + b64u(Sig.unhex(id.slice(0, 16))) + (it && it.room ? "-" + b64u(Sig.unhex(ROOMS[it.room].k)) : "");   // 印は頭の8バイトだけ（11文字）。前の長いリンクも開ける
   try { if (navigator.share) { await navigator.share({url}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(url); toast("⤴ リンクを写しました"); } catch (e) { toast(url); }
 }
@@ -1325,9 +1325,11 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
 let LINK0 = "";   // はじめての人がリンクから来たとき：注意を読んだあと、そのテープを開く
 async function openLink(h) {   // #テープ または #テープ-鍵（非公開）。鍵は覚えたら、アドレスから消す。#info はご案内
   if (h === "info") return openInfo(false);
-  const m = /^([0-9a-f]{64})(?:-([A-Za-z0-9_-]{43}))?$/.exec(h || ""); if (!m) return;
+  const m = /^([0-9a-f]{64}|[A-Za-z0-9_-]{11})(?:-([A-Za-z0-9_-]{43}))?$/.exec(h || ""); if (!m) return;
+  let pre = m[1]; if (pre.length === 11) { try { const b = unb64u(pre); if (b.length !== 8) return; pre = Sig.hex(b); } catch (e) { return; } }   // 短いリンク：印の頭16文字
   if (m[2]) { try { const k = unb64u(m[2]); if (k.length === 32) await addRoom(Sig.hex(k)); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search + "#" + m[1]); } catch (e) {} }
-  if (items.has(m[1])) openView(m[1]); else WANT = m[1];
+  const id = items.has(pre) ? pre : [...items.keys()].find(k => k.startsWith(pre));
+  if (id) openView(id); else WANT = pre;
 }
 (async () => {
   await idb(); try { SELF = await addRoom(await selfKey(), true); } catch (e) {}
