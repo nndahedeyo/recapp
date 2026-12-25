@@ -10,6 +10,7 @@ rep(' <span class="tb">テスト版</span></h1>', '</h1>')
 s, k = re.subn(r'\n  <p class="seed">テスト版だけ：.*?</p>', '', s, count=1, flags=re.S); assert k == 1
 rep('<script src="../sig.js"></script>', '<script src="sig.js"></script>')
 rep('const MB_URL = "../vendor/mediabunny.min.mjs";', 'const MB_URL = "vendor/mediabunny.min.mjs";')
+rep('const I18N_DIR = "../i18n/"', 'const I18N_DIR = "i18n/"')
 rep('const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）', 'const NS = "recapp";                             // 運用版の目印（テスト版と混ざらない）')
 i = s.index('// ---------- テスト版だけ：試しのテープ ----------'); j = s.index('// ---------- 操作 ----------')
 s = s[:i] + s[j:]

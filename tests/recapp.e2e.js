@@ -91,14 +91,16 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
 (async () => {
   const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": /\.m?js$/.test(f) ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
   const U = "http://127.0.0.1:" + srv.address().port + (LIVEAPP ? "/" : "/test/");
+  const MISS = new Set();
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
   async function dev(name, first, hash = "", init) {
-    const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true}); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const c = await b.newContext({viewport: {width: 390, height: 820}, acceptDownloads: true, locale: "ja-JP"});
+    if (process.env.I18N_AUDIT) await c.addInitScript(() => { window.__LANG = "en"; window.__I18N_DRY = true; }); await c.grantPermissions(["clipboard-read", "clipboard-write"]);
     await c.routeWebSocket(/.*/, relay); await c.route(BL, blossom);
     await c.route(/^https?:\/\/(?!127\.0\.0\.1|blossom\.|nostr\.download|cdn\.nostrcheck\.me)/, r => { outside.push(name + " " + r.request().url()); r.fulfill({status: 404, body: ""}); });
     await c.exposeFunction("__kcSave", x => { KC.c = x; }); await c.exposeFunction("__kcGet", () => KC.c || null); await c.addInitScript(PKM);
     await c.addInitScript(SIM); await c.addInitScript(MEAS); if (init) await c.addInitScript(init); if (!first) await c.addInitScript(() => { try { localStorage.setItem("recapp-test.seen", "1"); } catch (e) {} });
-    const p = await c.newPage(); p.on("pageerror", e => errs.push(name + ": " + e.message)); await p.goto(U + hash); await p.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); return p;
+    const p = await c.newPage(); p.on("pageerror", e => errs.push(name + ": " + e.message)); p.on("console", m => { const x = m.text(); if (x.startsWith("I18NMISS ")) MISS.add(x.slice(9)); }); await p.goto(U + hash); await p.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); return p;
   }
   const H = (p, f, a) => p.evaluate(f, a);
   const row = async (p, id) => { while (await p.isVisible("#sheet")) await p.click('[data-act="close"]'); await H(p, () => window.__recapp.draw()); await p.click(`#list [data-open="${id}"]`); await p.waitForSelector("#sheet:not([hidden])"); };
@@ -506,5 +508,23 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);
   check("画面のエラーがない", errs.length === 0, errs.join(" / "));
+  // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
+  { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
+    const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) if (JP.test(n.nodeValue) && n.parentElement.offsetParent !== null && !n.parentElement.closest("script,style,#toast,#list,.fc")) out.push(n.nodeValue.trim());
+      for (const e of document.querySelectorAll("[aria-label],[title],[placeholder]")) for (const a of ["aria-label", "title", "placeholder"]) { const v = e.getAttribute(a); if (v && JP.test(v)) out.push(a + "=" + v); }
+      return out; });
+    const E = await dev("EN", true, "", () => { window.__LANG = "en"; });
+    const all = []; all.push(...await left(E)); await E.click('[data-act="first"]'); all.push(...await left(E));
+    await E.click('[data-act="new"]'); await sleep(300); all.push(...await left(E)); await E.click('.bar [data-act="share"]'); await sleep(200); all.push(...await left(E));
+    await E.click('[data-act="close"]'); await sleep(200); await E.click('[data-act="me"]'); await sleep(300); all.push(...await left(E));
+    await E.click('[data-act="close"]'); await sleep(200); await H(E, () => { location.hash = "info"; }); await sleep(400); all.push(...await left(E));
+    check("英語の端末：はじめ・新しいテープ・⤴・プロフィール・ご案内に、アプリの日本語が残らない（人が書いた名前などはそのまま）", all.filter(x => x !== "テスト版").length === 0, JSON.stringify([...new Set(all)]).slice(0, 600));
+    check("英語の端末：題とロゴの名前", await H(E, () => document.documentElement.lang === "en" && /Tape chat/.test(document.title)));
+    for (const lg of ["zh", "hi", "es", "ar", "fr", "pt", "ru", "id"]) { const X = await dev("L" + lg, true, "", new Function(`window.__LANG = "${lg}";`));
+      const r = await H(X, () => ({lang: document.documentElement.lang, dir: document.documentElement.dir, ok: !!window.I18N}));
+      check(`${lg}：表を読み、画面の言葉と向きを合わせる`, r.lang === lg && r.ok && (lg === "ar" ? r.dir === "rtl" : r.dir !== "rtl"), JSON.stringify(r)); }
+  }
+  if (process.env.I18N_AUDIT) fs.writeFileSync(process.env.I18N_AUDIT, JSON.stringify([...MISS], null, 1));
   await b.close(); srv.close(); console.log(bad ? `NG ${bad} 件` : "すべて OK"); process.exit(bad ? 1 : 0);
 })();
