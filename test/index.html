@@ -209,7 +209,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 <body>
 <main>
   <header><h1>recapp <span class="tb">テスト版</span></h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
-    <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="しくみ">i</button></header>
+    <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="ご案内">i</button></header>
   <div class="list" id="list"></div>
   <p class="seed">テスト版だけ：<button class="btn" style="padding:3px 10px;font-size:12px" data-act="seed">試しのテープを入れる</button> <button class="btn" style="padding:3px 10px;font-size:12px" data-act="reset">はじめからやり直す</button></p>
 </main>
@@ -1165,25 +1165,42 @@ let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 // ---------- 注意・しくみ ----------
 const CAUTION = `<ul class="cau">
   <li><b>18歳未満の人は使わないでください。</b></li>
-  <li><b>自分の声・自分で作った音か、使ってよいと許されているものだけ</b>を録ってください。ほかの人の曲を流しながら録ると、権利の問題になります。</li>
-  <li>送るときに、だれが聞けるかを選べます。<b>公開</b>はだれでも聞いて、その上に録れます。<b>非公開</b>は共有（⤴）でリンクを送った人だけ、<b>自分だけ</b>はあなただけ（どちらも、この端末で鍵をかけてから置きます。いつ・どのくらいの大きさのものを送ったかは、鍵をかけても見えます）。</li>
-  <li>自分のテープは <b>🗑 消す</b> で、中継と置き場に消すように頼めます。<b>ただし、残ることがあります</b>（頼みに応じないところ・聞いた人が保存したもの・ほかの人が自分のテープに1本にまとめた声）。非公開・自分だけのテープは、消すとそのテープの鍵を捨てるので、記録が残っていても、もうだれも開けません（聞いた人が保存したものは別）。名前・住所など、個人のことは話さないでください。</li>
-  <li>録音は、✓ を押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置きます。</li>
+  <li><b>自分の声・自分で作った音か、使ってよいと許されたものだけ</b>を録ってください。</li>
+  <li><b>公開で送ったものは、完全には消せません。</b>🗑 で中継と置き場に消すように頼めますが、残ることがあります。非公開・自分だけは、消すと鍵を捨てるので、だれも開けなくなります（聞いた人が保存したものは別）。</li>
+  <li>本名・住所など、個人のことは話さないでください。</li>
+  <li>録音は ✓ を押すまで、この端末の中だけ。置き場は無料のサービスなので、大事な録音は「音のファイルにする」で手元にも残してください。</li>
   <li>聞きたくないテープは <b>かくす</b> で、自分の画面ではぼかせます。</li>
-  <li><b>違法なものや、人を傷つける使い方が目立つようになったときは、このアプリの公開をやめることがあります。</b>そのときも、記録は残ります。</li>
-  <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません。知らせとして受け取ります）。</li>
+  <li><b>違法なものや、人を傷つける使い方が目立つときは、このアプリの公開をやめることがあります。</b>そのときも、記録は残ります。</li>
+  <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません）。</li>
 </ul>`;
 const LEG = (k, t) => `<p style="display:flex;gap:10px;align-items:center"><span class="ib" style="width:34px;height:34px;pointer-events:none;flex:none">${P[k] || k}</span><span>${t}</span></p>`;
-function openInfo(first) {
+function openInfo(first) {   // ご案内（はじめて開いたときも、i からも、同じもの。#info でだれでも開ける）
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false;
-  sh.innerHTML = `<div class="sh info" role="dialog" aria-label="しくみ">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
+  sh.innerHTML = `<div class="sh info" role="dialog" aria-label="ご案内">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
     <h2 style="margin:0">recapp</h2>
-    <p>声のテープです。登録も運営もありません。使い方は、3つだけ。</p>
-    ${LEG("1", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
-    ${LEG("2", "<b>録る</b>：<b>●</b> を押すと、聞いている位置から、テープを流しながら録れます。曲の途中で押せば<b>いっしょに</b>、最後まで聞いてから押せば<b>続き</b>（返事・ラジオのリレー）。何もないところなら新しいテープ。終わったら <b>■</b>。<b>⛓ つなぐ</b>で、ほかのテープをこのテープのあとにつづくよう結べます（テープはそれぞれそのまま）。声の横棒を押して止め、<b>残す</b>を押すと、止めた声を外したテープを録らずに残せます")}
-    ${LEG("3", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>（<b>ひと言</b>もつけられます）。元のテープ＋あなたの声の<b>新しいテープ</b>ができます。元のテープも残ります")}
-    <p><b>人はアイコンで</b>：声の頭や、テープの上に並ぶアイコンを押すと、その人のプロフィール。その人が録ったテープが並び、押した声が録られたテープがいちばん上に出ます（元をたどる）。<b>↑</b> で、このテープの元のテープへ。元は記録に必ず残り、だれにも書きかえられません。</p>
-    <p>右上の<b>名前</b>で、アイコンの写真と名前をきめられます（なくてもよい）。<b>パスキーで守る</b>と、ほかのブラウザ・機種でも同じあなたで使えます（前に使っていた人は、そこの「パスキーで戻る」）。テープの名前は、はじめの声のひと言です。<br>テープの横棒が、ひとりひとりの声です。押すと、その声だけ止まります（止めたまま録ると、その声を外したテープに）。<br>ずれ合わせ・流れた声の差し引き・雑音消し・大きさそろえは、すべて自動です。イヤホンがなくても大丈夫。<br>どのボタンも、<b>長押し</b>すると短い説明が出ます。</p>
+    <p>声と音を、みんなで重ねていくテープです。だれかのテープを聞きながら、その上に自分の声や演奏を録れます。登録はいりません。</p>
+    <h3>使い方</h3>
+    ${LEG("play", "<b>聞く</b>：テープを開いて <b>▶</b>。上の帯をさわると、聞く位置が動きます")}
+    ${LEG("rec", "<b>録る</b>：<b>●</b> で、聞いている位置からテープを流しながら録ります。途中で押せば<b>いっしょに</b>、最後で押せば<b>続き</b>。終わったら <b>■</b>（1回10分まで。イヤホンがあると、いちばんきれい）")}
+    ${LEG("send", "<b>送る</b>：<b>▶</b> で聞いてみて、よければ <b>✓</b>。元のテープは残り、あなたの声が入った新しいテープができます")}
+    <h3>ほかのボタン</h3>
+    <ul class="cau">
+      <li><b>声の横棒</b>：その声を止める・音量・響き</li>
+      <li><b>📁 ファイル</b>：端末の音や動画から、音だけを入れる</li>
+      <li><b>⤴ 共有・保存</b>：リンクを送る・音のファイルにする</li>
+      <li><b>⛓ つなぐ</b>：ほかのテープを、このテープの続きにする</li>
+      <li><b>🗑 消す</b>：自分のテープだけ（2回押す）</li>
+      <li><b>右上の名前</b>：名前と写真（なくてもよい）。<b>パスキーで守る</b>と、ほかの端末でも同じあなたで使えます</li>
+      <li><b>声の頭のアイコン</b>：その人のプロフィールと、録ったテープ</li>
+    </ul>
+    <p>どのボタンも、長押しすると短い説明が出ます。</p>
+    <h3>だれが聞けるか</h3>
+    <ul class="cau">
+      <li><b>公開</b>：だれでも聞けて、みんなの一覧に出ます</li>
+      <li><b>非公開</b>：共有リンクを受け取った人だけ</li>
+      <li><b>自分だけ</b>：あなただけ</li>
+    </ul>
+    <p>新しいテープを送るときに選びます。上に録ったテープは、元と同じ範囲のままです。非公開・自分だけは、声もひと言も、この端末で鍵をかけてから置きます。名前・写真と、だれが・いつ・どのくらいの大きさのものを送ったかは、どれでも見えます。</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -1241,7 +1258,7 @@ document.addEventListener("click", async e => {
   if (a === "close") { if (recState) await recStop(); const bk = $("sheet").dataset.back; if (bk && items.has(bk) && !CUR) { $("sheet").dataset.back = ""; openView(bk); } else close(); }
   else if (a === "info") openInfo(false);
   else if (a === "scope") { if (draft && !CUR) { draft.scope = b.dataset.v in SCOPES ? b.dataset.v : "pub"; LS.set("scope", draft.scope); drawRec(); } }
-  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); const h = LINK0; LINK0 = ""; openLink(h); }
+  else if (a === "first") { S.seen = Date.now(); LS.set("seen", S.seen); close(); const h = LINK0; LINK0 = ""; if (h !== "info") openLink(h); }
   else if (a === "new") openView("");
   else if (a === "up") openView(b.dataset.id);
   else if (a === "play") { SENT = ""; LINKED = false; playFrom(PH); }
@@ -1284,7 +1301,7 @@ document.addEventListener("pointerdown", e => { if (e.target.id !== "ruler" || r
 document.addEventListener("pointermove", e => { if (SCRUB) scrubTo(e.clientX); });
 document.addEventListener("pointerup", scrubEnd); document.addEventListener("pointercancel", scrubEnd);
 document.addEventListener("keydown", e => { if (e.target.id !== "ruler" || recState || !/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault(); setPH(Math.min(+$("lanes").dataset.d || 1, PH + (e.key === "ArrowRight" ? 1 : -1))); SCRUB = true; scrubEnd(); });
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && $("sheet").dataset.view !== h.slice(0, 64)) openLink(h); });
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && (h === "info" || $("sheet").dataset.view !== h.slice(0, 64))) openLink(h); });
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
@@ -1301,7 +1318,8 @@ addEventListener("contextmenu", e => { if (e.target.closest("button,[role=button
 
 // ---------- はじめ ----------
 let LINK0 = "";   // はじめての人がリンクから来たとき：注意を読んだあと、そのテープを開く
-async function openLink(h) {   // #テープ または #テープ-鍵（非公開）。鍵は覚えたら、アドレスから消す
+async function openLink(h) {   // #テープ または #テープ-鍵（非公開）。鍵は覚えたら、アドレスから消す。#info はご案内
+  if (h === "info") return openInfo(false);
   const m = /^([0-9a-f]{64})(?:-([A-Za-z0-9_-]{43}))?$/.exec(h || ""); if (!m) return;
   if (m[2]) { try { const k = unb64u(m[2]); if (k.length === 32) await addRoom(Sig.hex(k)); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search + "#" + m[1]); } catch (e) {} }
   if (items.has(m[1])) openView(m[1]); else WANT = m[1];

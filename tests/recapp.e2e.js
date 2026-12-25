@@ -111,7 +111,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const send = async p => { const n = await H(p, () => window.__recapp.items.size); await p.click('[data-act="post"]'); await until(() => H(p, n => window.__recapp.items.size === n + 1 && !!document.querySelector('[data-act="rec"]'), n), 30000); return view(p); };
   const A = await dev("A", true); const A_SK = await H(A, () => JSON.parse(localStorage.getItem("recapp-test.sk")));
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /残ることがあります/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
-  check("しくみは「聞く・録る・送る」の3つだけを、順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /3つだけ/.test(t) && /聞く.*録る.*送る/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
+  check("ご案内は、使い方を「聞く・録る・送る」の順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）・だれが聞けるか・気をつけること", await H(A, () => { const t = document.getElementById("sheet").textContent; return /聞く.*録る.*送る/s.test(t) && /公開.*非公開.*自分だけ/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
   await A.click('[data-act="first"]');
   await A.click('[data-act="me"]');
   check("右上の「名前」で、あなたの画面（写真をえらぶ・名前・公開され残ること・分かる写真は乗せない）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /公開され、送った記録とともに残ります/.test(t) && /分かる写真は乗せないで/.test(t) && !!document.getElementById("pf") && /本名でなくてよい/.test(document.getElementById("mn").placeholder) && !document.querySelector("[data-act=hue]"); }));
@@ -476,6 +476,11 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await I.click('[data-act="close"]'); await I.click('[data-act="new"]'); await I.setInputFiles("#fi", "/tmp/rc_in.wav"); await until(() => H(I, () => !!document.querySelector('#tp [data-act="post"]')), 20000);
     await I.click('#tp [data-act="scope"][data-v="self"]'); await send(I); await I.click('[data-act="share"]');
     check("自分だけのテープは、リンクはなく、音のファイルにはできる（鍵がかからない注意つき）", await H(I, () => !document.querySelector('#shp [data-act="shlink"]') && !!document.querySelector('#shp [data-act="shfile"]') && /鍵がかかりません/.test(document.getElementById("shp").textContent)));
+  }
+  { // ご案内は #info でだれでも開ける（はじめての人には、注意つきの同じもの）
+    const G2 = await dev("G2", false, "#info");
+    if (process.env.SHOT) { await sleep(300); await G2.screenshot({path: process.env.SHOT.replace(".png", "i.png"), fullPage: true}); }
+    check("#info で、ご案内が開く", await until(() => H(G2, () => !document.getElementById("sheet").hidden && /だれが聞けるか/.test(document.getElementById("sheet").textContent))));
   }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);
