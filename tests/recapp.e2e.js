@@ -30,6 +30,7 @@ async function blossom(route) {
     const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex");
     if (!ev || ev.kind !== 24242 || !tg("server").includes(u.host) || !tg("x").includes(x) || !tg("t").includes("upload")) { badAuth.push(u.host); return route.fulfill({status: 401, headers: {...CORS, "x-reason": "許可がない"}, body: ""}); }
   }
+  if (q.method() === "DELETE" && FAIL.noDel) return route.fulfill({status: 403, headers: CORS, body: ""});   // 消すのを断る置き場
   if (q.method() === "DELETE") {   // 消す（BUD-02）：置いた本人の署名・kind 24242・t delete・この置き場あて・指紋
     let ev = null; try { ev = JSON.parse(Buffer.from(String(h.authorization || "").replace(/^Nostr /, ""), "base64").toString()); } catch (e) {}
     const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), x = u.pathname.slice(1, 65);
@@ -43,14 +44,15 @@ async function blossom(route) {
   if (!b) return route.fulfill({status: 404, headers: CORS, body: ""});
   return route.fulfill({status: 200, headers: {...CORS, "content-type": b.type || "application/octet-stream"}, body: swap.has(x) ? Buffer.from("すりかえ") : b.body});
 }
-const subs = new Set(), dels = [], badDel = [];
+const subs = new Set(), dels = [], badDel = [], RELAY = {noDel: false};
 function relay(ws) {
   if (!/^wss:\/\/(relay\.damus\.io|nos\.lol|relay\.primal\.net)\/?$/.test(ws.url())) realSockets++;
   ws.onMessage(m => { const d = JSON.parse(m);
     if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
       for (const s0 of [...subs]) if (s0.ws === ws && s0.id === d[1]) subs.delete(s0);
       for (const e of store.filter(ok)) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok}); }
-    if (d[0] === "EVENT" && d[1].kind === 5) { const e = d[1], ids = (e.tags || []).filter(t => t[0] === "e").map(t => t[1]); for (let i = store.length - 1; i >= 0; i--) if (ids.includes(store[i].id) && store[i].pubkey === e.pubkey) store.splice(i, 1); }   // 中継も、本人の頼みなら消す（NIP-09）
+    if (d[0] === "EVENT" && d[1].kind >= 30000 && d[1].kind < 40000) { const e = d[1], dt = ((e.tags || []).find(t => t[0] === "d") || [])[1]; const i = store.findIndex(x => x.kind === e.kind && x.pubkey === e.pubkey && ((x.tags || []).find(t => t[0] === "d") || [])[1] === dt); if (i >= 0) { if (store[i].created_at > e.created_at) { ws.send(JSON.stringify(["OK", e.id, false, "duplicate: older"])); return; } store.splice(i, 1); } }   // 差しかえ式（NIP-01）：同じ人・同じ種類・同じ d は、新しいものだけ
+    if (d[0] === "EVENT" && d[1].kind === 5 && !RELAY.noDel) { const e = d[1], ids = (e.tags || []).filter(t => t[0] === "e").map(t => t[1]); for (let i = store.length - 1; i >= 0; i--) if (ids.includes(store[i].id) && store[i].pubkey === e.pubkey) store.splice(i, 1); }   // 中継も、本人の頼みなら消す（NIP-09）
     if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
 }
 // パスキーのまね（キーチェーンは試験の外に置き、ブラウザをまたいで同じものが出る）
@@ -337,7 +339,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await H(P1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
     const up0 = uploads.length, pv = await rec1(P1, "priv");
     const ev = store.find(e => e.id === pv), zr = (ev.tags.find(t => t[0] === "z") || [])[1];
-    check("非公開で送ると、記録の中身は鍵のかかった文字だけ（ひと言・音の場所も読めない）・どのテープの続きかも書かない", !!zr && !/ないしょ|snd|blossom|"w"/.test(ev.content) && Object.keys(JSON.parse(ev.content)).join() === "v,z" && !ev.tags.some(t => t[0] === "e"), ev.content.slice(0, 80));
+    check("非公開で送ると、記録の中身は鍵のかかった文字だけ（ひと言・音の場所も読めない）・どのテープの続きかも書かない", !!zr && !/ないしょ|snd|blossom|"w"/.test(ev.content) && Object.keys(JSON.parse(ev.content)).join() === "v,k,y" && !ev.tags.some(t => t[0] === "e"), ev.content.slice(0, 80));
     const nb = uploads.slice(up0).map(u => blobs.get(u.x).body);
     check("置き場に置く音も、鍵をかけた箱（MP4 の形・中身は音のファイルに見えない）", nb.length === 1 && nb.every(b => b.slice(4, 8).toString() === "ftyp" && !b.includes(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) && !b.includes(Buffer.from("RIFF")) && !b.includes(Buffer.from("OpusHead"))), String(nb.length));
     check("非公開のテープの上には、鍵の印と「非公開」", await H(P1, () => /非公開/.test(document.querySelector(".scb").textContent)));
@@ -354,7 +356,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await P2.click('#tp [data-act="rec"]'); await until(() => H(P2, () => !!document.getElementById("mtr"))); await sleep(1200); await P2.click('[data-act="recstop"]'); await until(() => H(P2, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
     check("非公開のテープの上に録るときは、範囲を選ばない（同じ非公開のまま）", await H(P2, () => !document.querySelector('#tp [data-act="scope"]')));
     const c2 = await send(P2), ev2 = store.find(e => e.id === c2);
-    check("その上に録った声も、同じ鍵の非公開（鍵のかかった中身・同じ印）", (ev2.tags.find(t => t[0] === "z") || [])[1] === zr && Object.keys(JSON.parse(ev2.content)).join() === "v,z");
+    check("その上に録った声も、同じ鍵の非公開（鍵のかかった中身・同じ印）", (ev2.tags.find(t => t[0] === "z") || [])[1] === zr && Object.keys(JSON.parse(ev2.content)).join() === "v,k,y");
     check("送った人にも、上に録られた新しいテープが届き、2つの声で聞ける", await until(() => H(P1, ([v, c]) => { const it = window.__recapp.items.get(c); return !!it && window.__recapp.parentOf(it) && window.__recapp.parentOf(it).id === v && window.__recapp.audioOf(it).length === 2; }, [pv, c2]), 10000));
     check("リンクを持たない人（ほかの試しの端末）には、上に録ったテープも見えない", await H(A, ([v, c]) => !window.__recapp.items.has(v) && !window.__recapp.items.has(c), [pv, c2]));
     // 鍵のない人が、非公開のテープの「続き」を公開で書いても、非公開の声は入らない
@@ -363,7 +365,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("公開のテープから、非公開のテープを元にはできない（声が漏れない）", await H(P1, ([v, id]) => { const it = window.__recapp.items.get(id); return !it || !window.__recapp.parentOf(it); }, [pv, fk.id]));
     // 自分だけ
     await P1.click('[data-act="close"]'); const sf = await rec1(P1, "self"), evs = store.find(e => e.id === sf);
-    check("自分だけで送ると、鍵のかかった中身で、リンクの共有はない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,z" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await (async () => { await P1.click('[data-act="share"]'); const r = await H(P1, () => !document.querySelector('#shp [data-act="shlink"]') && /自分だけ/.test(document.querySelector(".scb").textContent)); await P1.click('[data-act="share"]'); return r; })());
+    check("自分だけで送ると、鍵のかかった中身で、リンクの共有はない・「自分だけ」と出る", Object.keys(JSON.parse(evs.content)).join() === "v,k,y" && (evs.tags.find(t => t[0] === "z") || [])[1] !== zr && await (async () => { await P1.click('[data-act="share"]'); const r = await H(P1, () => !document.querySelector('#shp [data-act="shlink"]') && /自分だけ/.test(document.querySelector(".scb").textContent)); await P1.click('[data-act="share"]'); return r; })());
     check("つぎに新しいテープを録るときは、前に選んだ範囲（自分だけ）から", await (async () => { await P1.click('[data-act="close"]'); await P1.click('[data-act="new"]'); await P1.click('[data-act="rec"]'); await until(() => H(P1, () => !!document.getElementById("mtr"))); await sleep(800); await P1.click('[data-act="recstop"]'); await until(() => H(P1, () => !!document.querySelector('#tp [data-act="post"]')), 30000); const v = await H(P1, () => document.querySelector('#tp [data-act="scope"].on').dataset.v); await P1.click('#tp [data-act="retake"]'); return v === "self"; })());
     await P1.click('[data-act="close"]');
     check("録りなおしたあとの ← で、ちゃんと閉じる", await H(P1, () => document.getElementById("sheet").hidden), await H(P1, () => document.getElementById("sheet").innerHTML.slice(0, 200)));
@@ -389,6 +391,22 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("同じかぎの別の端末からも消える", await until(() => H(P3, v => !window.__recapp.items.has(v), pv), 10000));
     const P4 = await dev("P4", false, "#" + link.split("#")[1]);
     check("あとから来た人には、消したテープは出てこない（リンクがあっても）", await sleep(1500).then(() => H(P4, v => !window.__recapp.items.has(v), pv)));
+    // 中継も置き場も消すのを断ったとき：鍵を捨てたので、残っていても、もうだれも開けない
+    RELAY.noDel = true; FAIL.noDel = true;
+    const kv = await (async () => { await P2.click('[data-act="close"]'); await H(P2, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await P2.click('[data-act="new"]'); await P2.click('[data-act="rec"]'); await until(() => H(P2, () => !!document.getElementById("mtr"))); await sleep(1200); await P2.click('[data-act="recstop"]'); await until(() => H(P2, () => !!document.querySelector('#tp [data-act="post"]')), 30000); await P2.click('#tp [data-act="scope"][data-v="priv"]'); return send(P2); })();
+    const kz = (store.find(e => e.id === kv).tags.find(t => t[0] === "z") || [])[1], kb = () => store.filter(e => e.kind === 34163 && e.pubkey === store.find(x => x.id === kv).pubkey && e.tags.some(t => t[0] === "d" && t[1] === kz));
+    check("非公開のテープは、1本ずつ別の鍵。鍵は「鍵の束」（範囲の鍵で封をした、差しかえ式の記録）に入れる", kb().length === 1 && Object.keys(JSON.parse(kb()[0].content)).join() === "v,z" && !/[0-9a-f]{64}/.test(kb()[0].content));
+    const kx = await H(P2, v => window.__recapp.items.get(v).snd.x, kv);
+    await P2.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await P2.click('[data-act="share"]'); await P2.click('#shp [data-act="shlink"]'); const klink = await H(P2, () => window.__sh);
+    const P5 = await dev("P5", false, "#" + klink.split("#")[1]);
+    check("（リンクを受け取った人は、開いて聞ける）", await until(() => H(P5, v => window.__recapp.items.has(v), kv), 10000));
+    const kb0 = kb()[0].id; await P2.click('[data-act="del"]'); await P2.click('[data-act="del"]');
+    check("消すと、鍵の束から鍵を外して差しかえる（中継には新しい束だけが残る）", await until(() => kb().length === 1 && kb()[0].id !== kb0 && store.some(e => e.id === kv)));
+    check("中継が消すのを断っても（テープの記録が残っていても）、受け取っていた人の画面からも消える", await until(() => H(P5, v => !window.__recapp.items.has(v), kv), 10000));
+    check("置き場が消すのを断っても、残るのは鍵のかかった箱だけ（中身は音に見えない）", blobs.has(kx) && blobs.get(kx).body.slice(4, 8).toString() === "ftyp" && !blobs.get(kx).body.includes(Buffer.from("OpusHead")));
+    const P6 = await dev("P6", false, "#" + klink.split("#")[1]);
+    check("あとからリンクで来た人には、記録が残っていても、そのテープは出てこない（鍵がない）", await sleep(2000).then(() => H(P6, v => !window.__recapp.items.has(v), kv)) && store.some(e => e.id === kv));
+    RELAY.noDel = false; FAIL.noDel = false;
   }
   { // 1分ずつに刻む（試験では2秒ずつ・先に待つのは1秒ぶん）：すぐ鳴りはじめ、途中からは近くだけ取り、つなぎ目は音が乱れない
     const Q = await dev("Q", false, "", () => { window.HAKABA_TEST = {chunk: 2, win: 1000}; });

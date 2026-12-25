@@ -224,7 +224,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
-const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163;   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
+const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 600, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
@@ -287,12 +287,13 @@ const KEYS = new Map();
 async function aes(k) { if (!KEYS.has(k)) KEYS.set(k, await crypto.subtle.importKey("raw", Sig.unhex(k), "AES-GCM", false, ["encrypt", "decrypt"])); return KEYS.get(k); }
 const ridOf = async k => (await sha256(te.encode("recapp/room/1:" + k))).slice(0, 32);
 async function selfKey() { const ik = await crypto.subtle.importKey("raw", Sig.unhex(SK), "HKDF", false, ["deriveBits"]); return Sig.hex(new Uint8Array(await crypto.subtle.deriveBits({name: "HKDF", hash: "SHA-256", salt: te.encode("recapp/self/1"), info: new Uint8Array(0)}, ik, 256))); }
-async function sealText(rid, x, pk) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: te.encode(pk)}, await aes(ROOMS[rid].k), te.encode(x))), u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12); return b64u(u); }
-async function openText(rid, z, pk) { const u = unb64u(z); return td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: u.subarray(0, 12), additionalData: te.encode(pk)}, await aes(ROOMS[rid].k), u.subarray(12))); }
+const sealText = (rid, x, pk) => sealTextK(ROOMS[rid].k, x, pk), openText = (rid, z, pk) => openTextK(ROOMS[rid].k, z, pk);
+async function sealTextK(k, x, pk) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv, additionalData: te.encode(pk)}, await aes(k), te.encode(x))), u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12); return b64u(u); }
+async function openTextK(k, z, pk) { const u = unb64u(z); return td.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: u.subarray(0, 12), additionalData: te.encode(pk)}, await aes(k), u.subarray(12))); }
 function box(type, body) { const b = new Uint8Array(8 + body.length), v = new DataView(b.buffer); v.setUint32(0, b.length); for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i); b.set(body, 8); return b; }
 const FTYP = box("ftyp", new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31]));
-async function sealBlob(rid, blob) {   // 置き場が受け取りやすいよう、鍵をかけた中身を MP4 の形の箱に入れる（置き場にも中身は分からない）
-  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aes(ROOMS[rid].k), await blob.arrayBuffer())), body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+async function sealBlob(k, blob) {   // 置き場が受け取りやすいよう、鍵をかけた中身を MP4 の形の箱に入れる（置き場にも中身は分からない）。k：そのテープの鍵
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aes(k), await blob.arrayBuffer())), body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
   return new Blob([FTYP, box("free", body)], {type: "video/mp4"});
 }
 async function openBlob(k, ab) { const u = new Uint8Array(ab), v = new DataView(ab), skip = v.getUint32(0), n = v.getUint32(skip), body = u.subarray(skip + 8, skip + n); return crypto.subtle.decrypt({name: "AES-GCM", iv: body.subarray(0, 12)}, await aes(k), body.subarray(12)); }
@@ -304,13 +305,23 @@ async function addRoom(k, self, quiet) {   // 鍵を持つ（リンクを開い�
   return rid;
 }
 async function newRoom() { return addRoom(Sig.hex(crypto.getRandomValues(new Uint8Array(32)))); }
-async function putIn(rid, kind, o, tags) {   // 範囲があれば、中身に鍵をかけ、どのテープの続きか（e）も書かない
+// テープごとの鍵：非公開・自分だけのテープは、1本ずつ別の鍵（kt）で封をする。鍵は「鍵の束」（範囲の鍵で封をした、差しかえ式の記録）に入れて配る
+// 消すときは、束からその鍵を外して差しかえる。中継は古い束を残さないので、消すように頼むのを断る中継があっても、テープも音も開けられなくなる
+const BUND = new Map(), PENDK = new Map();   // BUND：「書いた人:範囲」→ {at, id, keys}・PENDK：鍵がまだ届いていないテープ
+const bkey = (pk, rid) => pk + ":" + rid;
+const keyOfTape = (pk, rid, kid) => { const b = BUND.get(bkey(pk, rid)); return b ? b.keys.get(kid) : ""; };
+async function putBundle(rid, add, kt, del) {   // 自分の鍵の束を差しかえる
+  const b = BUND.get(bkey(ME, rid)), keys = new Map(b ? b.keys : []); if (add) keys.set(add, kt); if (del) keys.delete(del);
+  return put(SK, KK, JSON.stringify({v: 6, z: await sealText(rid, JSON.stringify({v: 6, keys: Object.fromEntries(keys)}), ME)}), [["d", rid], ["z", rid]], Math.max(now(), b ? b.at + 1 : 0));
+}
+async function putIn(rid, kind, o, tags, kid, kt) {   // 範囲があれば、中身に鍵をかけ、どのテープの続きか（e）も書かない
   if (!rid) return put(SK, kind, JSON.stringify(o), tags);
+  if (kt) return put(SK, kind, JSON.stringify({v: 6, k: kid, y: await sealTextK(kt, JSON.stringify(o), ME)}), [["z", rid]]);
   return put(SK, kind, JSON.stringify({v: 6, z: await sealText(rid, JSON.stringify(o), ME)}), [["z", rid]]);
 }
 const scopeOf = it => !it || !it.room ? "pub" : it.room === SELF ? "self" : "priv";
 const SCOPES = {pub: "公開", priv: "非公開", self: "自分だけ"};
-function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
+function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR, KK], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
 let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
 function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
@@ -345,12 +356,12 @@ function parseThing(ev, o, rid) {
   const off = on && Array.isArray(o.off) ? [...new Set(o.off.filter(x => typeof x === "string" && (HEX.test(x) || /^flat:[0-9a-f]{64}$/.test(x))))].slice(0, 40) : [];
   const mx = {}; if (on && o.mx && typeof o.mx === "object") for (const [k, v] of Object.entries(o.mx).slice(0, 40)) if ((HEX.test(k) || /^flat:[0-9a-f]{64}$/.test(k)) && Array.isArray(v)) mx[k] = [Math.round(clamp(v[0], 0, 2, 1) * 20) / 20, clamp(v[1], 0, 2, 0) | 0];   // 声ごとの音量（0〜2倍）と響き（0〜2）
   if (!snd && !(on && (off.length || flat || Object.keys(mx).length))) return null;
-  if (rid) for (const r of [snd, flat]) if (r) r.k = ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid};
+  if (rid) for (const r of [snd, flat]) if (r) r.k = o.__kt || ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）。テープごとの鍵があれば、それで
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== 5) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await Sig.verifyEvent(ev))) return false;   // 署名と合わない記録は使わない
@@ -362,11 +373,24 @@ async function take(ev, mine) {
   if (DEL.get(ev.id) === ev.pubkey) return false;
   const zt = (ev.tags || []).find(t => t[0] === "z"), rid = zt ? String(zt[1] || "") : "";
   if (zt && (!/^[0-9a-f]{32}$/.test(rid) || ev.kind === KP)) return false;
-  if (ev.kind === KR && !rid) return false;
+  if ((ev.kind === KR || ev.kind === KK) && !rid) return false;
   if (rid && !ROOMS[rid]) { if (LOCKID.size < 3000 && !seen.has(ev.id)) { LOCKID.add(ev.id); if (!LOCKED.has(rid)) LOCKED.set(rid, []); LOCKED.get(rid).push(ev); } return false; }   // 鍵のない範囲：開かずに取っておく（リンクで鍵が届いたら開く）
-  seen.add(ev.id);
-  let o; try { o = JSON.parse(ev.content); if (rid) o = JSON.parse(await openText(rid, String(o.z || ""), ev.pubkey)); } catch (e) { return false; }
+  let o; try { o = JSON.parse(ev.content); } catch (e) { seen.add(ev.id); return false; }
+  if (rid && o && typeof o.y === "string" && (ev.kind === KM || ev.kind === KL)) {   // テープごとの鍵：束から鍵を取って開く（まだ届いていなければ、届くまで取っておく）
+    const kid = String(o.k || ""), kt = /^[0-9a-f]{32}$/.test(kid) ? keyOfTape(ev.pubkey, rid, kid) : null;
+    if (kt === null) { seen.add(ev.id); return false; } if (!kt) { if (PENDK.size < 3000) PENDK.set(bkey(ev.pubkey, rid) + ":" + kid, ev); return false; }
+    seen.add(ev.id); try { o = {...JSON.parse(await openTextK(kt, o.y, ev.pubkey)), __kid: kid, __kt: kt}; } catch (e) { return false; }
+  } else { seen.add(ev.id); if (rid) try { o = JSON.parse(await openText(rid, String(o.z || ""), ev.pubkey)); } catch (e) { return false; } }
   if (!o || o.v !== 6) return false;
+  if (ev.kind === KK) {   // 鍵の束：その人のいちばん新しいものだけ。外された鍵のテープは忘れ、届いていたテープは開く
+    if ((ev.tags.find(t => t[0] === "d") || [])[1] !== rid) return false;
+    const b = bkey(ev.pubkey, rid), old = BUND.get(b); if (old && (old.at > ev.created_at || (old.at === ev.created_at && old.id <= ev.id))) return false;
+    const keys = new Map(); if (o.keys && typeof o.keys === "object") for (const [k, v] of Object.entries(o.keys).slice(0, 3000)) if (/^[0-9a-f]{32}$/.test(k) && HEX.test(String(v))) keys.set(k, v);
+    BUND.set(b, {at: ev.created_at, id: ev.id, keys}); if (old) unkeep(old.id); keep(ev);
+    let n = 0; for (const [id, it] of items) if (it.kid && it.pk === ev.pubkey && it.room === rid && !keys.has(it.kid)) { items.delete(id); unkeep(id); n++; }
+    for (const kid of keys.keys()) { const pk = b + ":" + kid, e = PENDK.get(pk); if (e) { PENDK.delete(pk); await take(e, true); } }
+    if (n) { iver++; dirty = true; if (CUR && !items.has(CUR.id)) close(); } later(); return true;
+  }
   if (ev.kind === KR) { if (ev.pubkey !== ME || rid !== SELF || !HEX.test(String(o.k || ""))) return false; keep(ev); await addRoom(o.k, false, true); return true; }   // 自分の非公開の鍵の控え
   if (ev.kind === KP) {   // 名前と色：その人のいちばん新しいものだけ
     const old = WHO.get(ev.pubkey); if (old && old.at >= ev.created_at) return false;
@@ -762,9 +786,10 @@ async function delTape(id) {   // 🗑 消す（自分のテープだけ）：�
   const it = items.get(id); if (!it || it.pk !== ME) return;
   if (DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度 🗑 を押すと、このテープを消します"); }
   DELARM = ""; const refs = [it.snd, it.flat].flatMap(refsOf);
+  if (it.kid) await putBundle(it.room, null, null, it.kid);   // 鍵を捨てる（束から外して差しかえる）：中継が消すのを断っても、もう開けない
   await put(SK, 5, "", [["e", id], ["k", String(KM)]]);
   close(); const n = await unstore(refs).catch(() => 0);
-  toast(`🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
+  toast(it.kid ? "🗑 消しました（このテープの鍵を捨てたので、残っていても、もうだれも開けません）" : `🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
 }
 // ---------- ファイル：取り込む・書き出す（どちらも、この端末の中だけ。Mediabunny はこのサイトに置いたものを、使うときだけ読む） ----------
 const MB_URL = "../vendor/mediabunny.min.mjs"; let MB = null;
@@ -983,17 +1008,20 @@ async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
   if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub";
   const o = {v: 6}; SENDING = true; drawRec(); let rid = par ? par.room : sc === "self" ? SELF : "";
-  const up = async b => store(rid ? await sealBlob(rid, b) : b, SK);   // 非公開・自分だけは、鍵をかけてから置く
+  let kt = "", kid = "";   // 非公開・自分だけ：このテープだけの鍵
+  const up = async b => store(rid ? await sealBlob(kt, b) : b, SK);   // 非公開・自分だけは、このテープの鍵をかけてから置く
   const putSnd = async pk => { if (!pk.pieces) { const r = await up(pk.blob); return {u: r.u, x: r.x, m: r.m}; }   // 切れ端は2つずつ置く
     const rs = []; for (let i = 0; i < pk.pieces.length; i += 2) rs.push(...await Promise.all(pk.pieces.slice(i, i + 2).map(up))); return {u: rs[0].u, x: rs[0].x, m: rs[0].m, q: pk.q, c: rs.map(r => ({x: r.x, m: r.m}))}; };
   try {
     if (sc === "priv" && !par) rid = await newRoom();
+    if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
     if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!draft.keep) throw new Error("x");
     const w = clean(draft.w, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
-  const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : []);
+  if (rid) await putBundle(rid, kid, kt);   // 鍵を束に入れてから、テープを送る
+  const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
   SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
 }
 async function share(id) {   // 非公開のテープは、鍵をリンクの # の後ろに入れる（リンクを受け取った人だけが開ける）
@@ -1139,7 +1167,7 @@ const CAUTION = `<ul class="cau">
   <li><b>18歳未満の人は使わないでください。</b></li>
   <li><b>自分の声・自分で作った音か、使ってよいと許されているものだけ</b>を録ってください。ほかの人の曲を流しながら録ると、権利の問題になります。</li>
   <li>送るときに、だれが聞けるかを選べます。<b>公開</b>はだれでも聞いて、その上に録れます。<b>非公開</b>は共有（⤴）でリンクを送った人だけ、<b>自分だけ</b>はあなただけ（どちらも、この端末で鍵をかけてから置きます。いつ・どのくらいの大きさのものを送ったかは、鍵をかけても見えます）。</li>
-  <li>自分のテープは <b>🗑 消す</b> で、中継と置き場に消すように頼めます。<b>ただし、残ることがあります</b>（頼みに応じないところ・聞いた人が保存したもの・ほかの人が自分のテープに1本にまとめた声）。名前・住所など、個人のことは話さないでください。</li>
+  <li>自分のテープは <b>🗑 消す</b> で、中継と置き場に消すように頼めます。<b>ただし、残ることがあります</b>（頼みに応じないところ・聞いた人が保存したもの・ほかの人が自分のテープに1本にまとめた声）。非公開・自分だけのテープは、消すとそのテープの鍵を捨てるので、記録が残っていても、もうだれも開けません（聞いた人が保存したものは別）。名前・住所など、個人のことは話さないでください。</li>
   <li>録音は、✓ を押すまでこの端末の中だけ。押すと無料の置き場（Blossom）に置きます。</li>
   <li>聞きたくないテープは <b>かくす</b> で、自分の画面ではぼかせます。</li>
   <li><b>違法なものや、人を傷つける使い方が目立つようになったときは、このアプリの公開をやめることがあります。</b>そのときも、記録は残ります。</li>
