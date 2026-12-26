@@ -252,7 +252,7 @@ const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
-const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];   // 中継（同時に全部へ送る）。専用の中継（relay/）を置いたら、ここに足すだけでよい
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 600, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const CHQ = T.chunk || 60, WIN = T.win || 15000;   // 長い音は1分ずつの切れ端に刻んで置く（すぐ鳴りはじめ、途中からは近くだけ取る）。▶ のとき先に待つのは15秒ぶんまで

@@ -1,0 +1,23 @@
+# Tape chat 専用の中継を Cloudflare に置く（手で動かすときだけ）。先に中継の試験を通す
+# 必要なもの（GitHub の Settings → Secrets に入れる。チャットには書かない）：CLOUDFLARE_API_TOKEN・CLOUDFLARE_ACCOUNT_ID
+name: relay
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/relay.unit.js
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: relay
+          wranglerVersion: "3.114.0"

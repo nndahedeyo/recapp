@@ -1,0 +1,19 @@
+# 見張り：1日3回、中継・置き場・アプリのページが答えるかを確かめる。足りないときは失敗になり、GitHub から知らせ（メール）が届く
+# 利用者の情報は使わない（たずねるのは「Tape chat のテープを1つ」だけ）
+name: watch
+on:
+  schedule:
+    - cron: "17 1,9,17 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/watch.mjs index.html
