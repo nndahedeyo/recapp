@@ -20,10 +20,13 @@ button{cursor:pointer}
 main{max-width:640px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 110px max(12px,env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 h1{font-size:20px;margin:0;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
-/* ロゴ：9色ねじれの ∞ に Tape と chat（a はリール）。縄のすき間・文字のふち・リールの穴は、画面の地の色 */
-.lg{stroke:var(--bg);stroke-linejoin:round;display:block;flex:none}
-h1 .lg{width:124px;height:58px;margin:-6px 0 -6px -6px}
-.glogo{display:flex;justify-content:center;margin:2px 0}.glogo .lg{width:250px;height:117px;max-width:100%}
+/* ロゴ：逆さの吹き出し（角が頭から出る）にカセットのリールと Tape chat。色は画面の明るさに合わせる（暗い画面はキャンバスと同じ） */
+.lg{--lgl:var(--ink);--lgt:var(--ink);display:block;flex:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .lg{--lgl:#d8d3c7;--lgt:#fff7e8}}:root[data-theme=dark] .lg{--lgl:#d8d3c7;--lgt:#fff7e8}
+/* 右から左の言葉（アラビア語）でも、テープの時間は左から右。ロゴもそのまま */
+[dir=rtl] .tape,[dir=rtl] .lg{direction:ltr}
+h1 .lg{width:82px;height:64px;margin:-10px 0 -10px -4px}
+.glogo{display:flex;justify-content:center;margin:2px 0}.glogo .lg{width:230px;height:181px;max-width:100%}
 .tb{font-size:10px;color:#fff;background:var(--earth);border-radius:99px;padding:2px 7px;vertical-align:3px;letter-spacing:0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
 .dot.on{background:var(--moss)}.dot.out{background:#d9a53b}
@@ -223,7 +226,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="tc" viewBox="38 154 435 204"><path fill="#ff3b5c" stroke-width="5" d="M293.9 323.7L273.7 301.7L267.2 290.4L263.1 280.8L260.1 272.2L257.8 264.0L256.0 256.0L254.1 247.9L251.8 239.7L248.8 231.1L244.7 221.5L238.2 210.2L218.1 188.2L207.4 180.7L196.0 174.0L183.8 168.2L171.1 163.5L157.5 160.1L186.6 173.2L197.0 182.2L204.2 190.3L209.9 197.9L214.6 205.2L218.7 212.5L222.4 219.8L225.9 227.2L229.4 235.0L233.1 243.5L237.5 253.9L250.2 278.0L257.7 287.9L265.9 297.6L274.6 306.9L283.8 315.5Z"/><path fill="#ff8a00" stroke-width="5" d="M250.2 278.0L237.5 253.9L233.1 243.5L229.4 235.0L225.9 227.2L222.4 219.8L218.7 212.5L214.6 205.2L209.9 197.9L204.2 190.3L197.0 182.2L186.6 173.2L157.5 160.1L143.5 158.2L128.8 158.1L113.9 160.2L99.0 164.8L84.7 172.1L119.7 163.3L134.5 165.8L145.4 170.0L154.3 174.8L161.8 179.9L168.5 185.3L174.7 190.9L180.5 196.8L186.3 203.0L192.4 209.7L199.7 217.7L216.7 234.7L224.1 242.0L230.9 250.0L237.2 258.4L243.2 267.6Z"/><path fill="#ffd400" stroke-width="5" d="M216.7 234.7L199.7 217.7L192.4 209.7L186.3 203.0L180.5 196.8L174.7 190.9L168.5 185.3L161.8 179.9L154.3 174.8L145.4 170.0L134.5 165.8L119.7 163.3L84.7 172.1L71.8 182.0L60.9 194.4L52.6 208.2L46.9 222.9L43.6 237.8L59.1 205.6L71.5 195.4L82.9 189.9L93.4 187.2L103.1 186.3L112.1 186.8L120.4 188.4L128.4 190.6L136.2 193.5L144.2 196.9L153.5 201.1L174.2 209.1L183.3 212.5L192.2 216.9L200.8 222.1L208.9 228.1Z"/><path fill="#a8e05f" stroke-width="5" d="M174.2 209.1L153.5 201.1L144.2 196.9L136.2 193.5L128.4 190.6L120.4 188.4L112.1 186.8L103.1 186.3L93.4 187.2L82.9 189.9L71.5 195.4L59.1 205.6L43.6 237.8L42.3 252.5L42.7 267.0L45.0 281.7L49.5 296.7L56.5 311.0L48.6 276.1L51.7 261.5L56.4 250.6L61.8 241.7L67.9 234.1L74.4 227.7L81.4 222.4L88.6 218.2L96.1 214.9L104.0 212.5L112.7 210.7L130.3 206.8L138.4 205.2L147.0 204.6L155.9 205.0L165.0 206.5Z"/><path fill="#22c55e" stroke-width="5" d="M130.3 206.8L112.7 210.7L104.0 212.5L96.1 214.9L88.6 218.2L81.4 222.4L74.4 227.7L67.9 234.1L61.8 241.7L56.4 250.6L51.7 261.5L48.6 276.1L56.5 311.0L66.1 324.1L78.2 335.3L91.8 344.0L106.5 349.9L121.4 353.1L89.5 337.8L79.8 325.3L75.0 313.8L73.0 303.1L73.0 293.4L74.4 284.3L77.0 276.0L80.3 268.0L84.3 260.2L89.0 252.2L94.5 243.5L103.9 228.0L107.3 222.3L111.6 217.3L116.9 213.0L123.2 209.5Z"/><path fill="#14b8a6" stroke-width="5" d="M103.9 228.0L94.5 243.5L89.0 252.2L84.3 260.2L80.3 268.0L77.0 276.0L74.4 284.3L73.0 293.4L73.0 303.1L75.0 313.8L79.8 325.3L89.5 337.8L121.4 353.1L136.3 354.1L150.7 353.1L164.5 350.4L177.7 346.3L190.1 341.0L159.4 347.7L145.5 345.9L134.7 342.2L125.7 337.4L118.3 331.6L112.1 325.2L107.3 318.2L103.5 310.7L101.1 302.8L99.7 294.5L99.4 285.1L98.9 266.4L98.3 258.2L98.5 249.7L99.5 241.8L101.3 234.5Z"/><path fill="#2f7bff" stroke-width="5" d="M98.9 266.4L99.4 285.1L99.7 294.5L101.1 302.8L103.5 310.7L107.3 318.2L112.1 325.2L118.3 331.6L125.7 337.4L134.7 342.2L145.5 345.9L159.4 347.7L190.1 341.0L201.8 334.7L212.9 327.6L223.2 319.7L232.8 311.3L241.9 302.3L218.0 319.9L205.8 324.6L195.4 326.9L185.9 327.8L177.1 327.7L168.6 326.7L160.4 324.9L152.5 322.3L144.6 318.9L136.6 314.6L128.3 308.8L114.2 297.0L109.4 292.3L105.5 286.9L102.5 280.9L100.3 274.0Z"/><path fill="#ffd400" stroke-width="5" d="M270.2 209.6L294.1 192.1L306.3 187.4L316.6 185.1L326.1 184.2L335.0 184.3L343.5 185.3L351.7 187.1L359.6 189.7L367.5 193.1L375.4 197.4L383.8 203.2L397.9 215.1L402.6 219.7L406.5 225.1L409.5 231.2L411.7 238.1L413.1 245.6L412.6 226.9L412.3 217.6L411.0 209.2L408.5 201.3L404.8 193.8L399.9 186.8L393.8 180.4L386.4 174.7L377.4 169.8L366.6 166.1L352.7 164.2L322.0 171.0L310.3 177.2L299.2 184.4L288.9 192.2L279.3 200.6Z"/><path fill="#a8e05f" stroke-width="5" d="M322.0 171.0L352.7 164.2L366.6 166.1L377.4 169.8L386.4 174.7L393.8 180.4L399.9 186.8L404.8 193.8L408.5 201.3L411.0 209.2L412.3 217.6L412.6 226.9L413.1 245.6L413.7 253.9L413.5 262.4L412.5 270.3L410.7 277.5L408.1 284.0L417.5 268.5L423.0 259.9L427.7 251.8L431.7 244.1L435.1 236.1L437.6 227.7L439.0 218.7L439.0 208.9L437.1 198.3L432.2 186.8L422.6 174.3L390.7 158.9L375.8 157.9L361.4 158.9L347.6 161.6L334.4 165.7Z"/><path fill="#22c55e" stroke-width="5" d="M390.7 158.9L422.6 174.3L432.2 186.8L437.1 198.3L439.0 208.9L439.0 218.7L437.6 227.7L435.1 236.1L431.7 244.1L427.7 251.8L423.0 259.9L417.5 268.5L408.1 284.0L404.7 289.7L400.3 294.7L395.1 299.0L388.8 302.6L381.6 305.2L399.3 301.3L408.0 299.5L415.9 297.1L423.4 293.9L430.6 289.7L437.6 284.3L444.1 278.0L450.2 270.4L455.6 261.5L460.3 250.6L463.4 236.0L455.5 201.1L445.9 188.0L433.9 176.7L420.3 168.1L405.6 162.2Z"/><path fill="#14b8a6" stroke-width="5" d="M455.5 201.1L463.4 236.0L460.3 250.6L455.6 261.5L450.2 270.4L444.1 278.0L437.6 284.3L430.6 289.7L423.4 293.9L415.9 297.1L408.0 299.5L399.3 301.3L381.6 305.2L373.6 306.8L365.0 307.4L356.0 307.0L346.9 305.4L337.7 302.9L358.5 310.9L367.7 315.1L375.7 318.5L383.6 321.4L391.5 323.7L399.9 325.2L408.8 325.7L418.5 324.9L429.0 322.2L440.4 316.7L452.8 306.5L468.4 274.3L469.7 259.7L469.3 245.1L467.0 230.4L462.5 215.4Z"/><path fill="#2f7bff" stroke-width="5" d="M468.4 274.3L452.8 306.5L440.4 316.7L429.0 322.2L418.5 324.9L408.8 325.7L399.9 325.2L391.5 323.7L383.6 321.4L375.7 318.5L367.7 315.1L358.5 310.9L337.7 302.9L328.7 299.4L319.7 295.0L311.2 289.8L303.0 283.9L295.2 277.2L312.2 294.2L319.5 302.2L325.6 309.0L331.4 315.2L337.3 321.0L343.4 326.7L350.1 332.1L357.6 337.2L366.5 342.0L377.4 346.2L392.2 348.8L427.2 340.0L440.1 330.0L451.0 317.7L459.3 303.9L465.1 289.2Z"/><path fill="#6d5efc" stroke-width="5" d="M427.2 340.0L392.2 348.8L377.4 346.2L366.5 342.0L357.6 337.2L350.1 332.1L343.4 326.7L337.3 321.0L331.4 315.2L325.6 309.0L319.5 302.2L312.2 294.2L295.2 277.2L287.9 269.9L281.0 261.9L274.7 253.6L268.7 244.3L261.7 233.9L274.4 258.0L278.9 268.4L282.6 276.9L286.0 284.8L289.5 292.2L293.2 299.4L297.4 306.7L302.0 314.0L307.7 321.7L315.0 329.8L325.3 338.7L354.4 351.9L368.4 353.8L383.1 353.9L398.0 351.8L412.9 347.3Z"/><path fill="#c04cf0" stroke-width="5" d="M354.4 351.9L325.3 338.7L315.0 329.8L307.7 321.7L302.0 314.0L297.4 306.7L293.2 299.4L289.5 292.2L286.0 284.8L282.6 276.9L278.9 268.4L274.4 258.0L261.7 233.9L254.2 224.0L246.1 214.3L237.3 205.1L228.1 196.4L218.1 188.2L238.2 210.2L244.7 221.5L248.8 231.1L251.8 239.7L254.1 247.9L256.0 256.0L257.8 264.0L260.1 272.2L263.1 280.8L267.2 290.4L273.7 301.7L293.9 323.7L304.5 331.2L315.9 337.9L328.1 343.8L340.8 348.5Z"/><path fill="#6d5efc" stroke-width="7" d="M114.2 297.0L128.3 308.8L136.6 314.6L144.6 318.9L152.5 322.3L160.4 324.9L168.6 326.7L177.1 327.7L185.9 327.8L195.4 326.9L205.8 324.6L218.0 319.9L241.9 302.3L250.3 292.9L258.1 283.0L265.4 272.8L271.9 262.7L277.9 254.1L260.7 274.5L251.0 282.8L242.4 288.6L234.4 293.0L226.5 296.6L218.8 299.4L210.9 301.7L202.8 303.5L194.3 304.9L185.0 306.0L174.0 306.6L151.4 307.3L142.7 307.3L134.3 306.2L126.7 304.0L119.9 300.9Z"/><path fill="#c04cf0" stroke-width="7" d="M151.4 307.3L174.0 306.6L185.0 306.0L194.3 304.9L202.8 303.5L210.9 301.7L218.8 299.4L226.5 296.6L234.4 293.0L242.4 288.6L251.0 282.8L260.7 274.5L277.9 254.1L284.4 246.0L291.5 238.3L299.1 231.3L307.1 225.0L315.5 219.4L294.5 231.5L284.6 237.1L276.6 241.9L269.4 246.4L262.6 251.1L256.1 255.9L249.5 260.8L242.7 265.5L235.5 270.0L227.4 274.9L217.6 280.5L196.6 292.5L187.9 297.3L178.9 301.3L169.7 304.3L160.5 306.3Z"/><path fill="#ff3b5c" stroke-width="7" d="M196.6 292.5L217.6 280.5L227.4 274.9L235.5 270.0L242.7 265.5L249.5 260.8L256.1 255.9L262.6 251.1L269.4 246.4L276.6 241.9L284.6 237.1L294.5 231.5L315.5 219.4L324.2 214.6L333.2 210.7L342.4 207.7L351.5 205.7L360.6 204.7L338.1 205.4L327.1 206.0L317.8 207.0L309.2 208.4L301.2 210.2L293.3 212.5L285.5 215.3L277.7 218.9L269.6 223.3L261.1 229.1L251.4 237.4L234.2 257.8L227.7 265.9L220.5 273.6L213.0 280.6L205.0 286.9Z"/><path fill="#ff8a00" stroke-width="7" d="M234.2 257.8L251.4 237.4L261.1 229.1L269.6 223.3L277.7 218.9L285.5 215.3L293.3 212.5L301.2 210.2L309.2 208.4L317.8 207.0L327.1 206.0L338.1 205.4L360.6 204.7L369.4 204.7L377.7 205.9L385.3 208.0L392.1 211.1L397.9 215.1L383.8 203.2L375.4 197.4L367.5 193.1L359.6 189.7L351.7 187.1L343.5 185.3L335.0 184.3L326.1 184.2L316.6 185.1L306.3 187.4L294.1 192.1L270.2 209.6L261.8 219.1L254.0 228.9L246.7 239.1L240.2 249.2Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M90.4 274.3Q87.2 274.3 85.4 272.6Q83.7 270.8 83.7 267.6V233.7H72.4Q69.7 233.7 68.3 232.3Q66.9 230.8 66.9 228.3Q66.9 225.7 68.3 224.3Q69.7 222.9 72.4 222.9H108.3Q110.9 222.9 112.3 224.3Q113.8 225.7 113.8 228.3Q113.8 230.8 112.3 232.3Q110.9 233.7 108.3 233.7H96.9V267.6Q96.9 270.8 95.3 272.6Q93.6 274.3 90.4 274.3Z"/><rect style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" x="150.7" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle  cx="135.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" cx="135.0" cy="256.0" r="18.5"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M176.1 287.3Q173.1 287.3 171.4 285.6Q169.8 284.0 169.8 280.8V244.0Q169.8 240.9 171.4 239.2Q173.0 237.6 176.1 237.6Q179.2 237.6 180.7 239.2Q182.1 240.5 182.3 242.9Q183.5 240.8 185.9 239.4Q189.0 237.4 193.1 237.4Q197.7 237.4 201.2 239.7Q204.7 241.9 206.7 246.0Q208.6 250.1 208.6 256.0Q208.6 261.6 206.7 265.8Q204.7 270.0 201.2 272.2Q197.7 274.5 193.1 274.5Q189.2 274.5 186.0 272.6Q183.8 271.3 182.6 269.4V280.8Q182.6 284.0 180.9 285.6Q179.2 287.3 176.1 287.3ZM189.1 265.0Q191.0 265.0 192.5 264.1Q194.0 263.1 194.9 261.1Q195.7 259.1 195.7 256.0Q195.7 251.1 193.8 249.0Q192.0 246.9 189.1 246.9Q187.1 246.9 185.6 247.8Q184.1 248.7 183.3 250.7Q182.4 252.7 182.4 256.0Q182.4 260.7 184.3 262.9Q186.1 265.0 189.1 265.0Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M234.6 274.5Q228.1 274.5 223.4 272.2Q218.7 269.9 216.2 265.7Q213.7 261.6 213.7 255.9Q213.7 250.4 216.1 246.3Q218.5 242.1 222.7 239.8Q226.9 237.4 232.3 237.4Q236.3 237.4 239.5 238.7Q242.8 240.0 245.1 242.4Q247.4 244.8 248.6 248.2Q249.8 251.6 249.8 255.7Q249.8 257.2 249.0 257.9Q248.2 258.5 246.4 258.5H225.9Q226.4 261.4 227.9 262.8Q230.2 265.0 235.0 265.0Q236.6 265.0 238.6 264.6Q240.7 264.2 242.6 263.5Q244.4 262.8 245.8 263.3Q247.2 263.7 247.9 264.8Q248.7 266.0 248.7 267.4Q248.8 268.8 248.1 270.1Q247.4 271.4 245.7 272.2Q243.2 273.3 240.4 273.9Q237.5 274.5 234.6 274.5ZM225.8 252.5H239.2Q239.1 250.5 238.5 249.1Q237.8 247.4 236.4 246.6Q235.0 245.7 232.9 245.7Q230.7 245.7 229.0 246.8Q227.4 247.8 226.6 249.8Q226.1 251.0 225.8 252.5Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M297.9 274.5Q291.9 274.5 287.5 272.2Q283.0 270.0 280.6 265.8Q278.1 261.6 278.1 255.9Q278.1 251.6 279.5 248.2Q280.9 244.7 283.5 242.3Q286.1 239.9 289.7 238.7Q293.4 237.4 297.9 237.4Q300.0 237.4 302.3 237.8Q304.6 238.2 307.0 239.3Q308.7 240.0 309.4 241.3Q310.1 242.6 310.0 244.1Q309.9 245.6 309.2 246.9Q308.4 248.1 307.1 248.5Q305.8 249.0 304.1 248.2Q302.9 247.6 301.6 247.3Q300.4 247.1 299.2 247.1Q297.3 247.1 295.8 247.7Q294.4 248.2 293.3 249.4Q292.3 250.5 291.8 252.1Q291.3 253.8 291.3 255.9Q291.3 260.1 293.3 262.5Q295.4 264.8 299.2 264.8Q300.4 264.8 301.6 264.6Q302.9 264.3 304.1 263.7Q305.8 262.9 307.1 263.4Q308.4 263.9 309.1 265.1Q309.9 266.3 310.0 267.8Q310.0 269.3 309.3 270.6Q308.6 272.0 306.9 272.6Q304.5 273.6 302.2 274.1Q300.0 274.5 297.9 274.5Z"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M321.9 274.3Q318.8 274.3 317.2 272.7Q315.5 271.0 315.5 267.8V228.7Q315.5 225.5 317.2 223.9Q318.8 222.2 321.9 222.2Q325.0 222.2 326.7 223.9Q328.4 225.5 328.4 228.7V242.6Q329.9 240.5 332.2 239.2Q335.3 237.4 339.4 237.4Q343.7 237.4 346.4 239.1Q349.2 240.7 350.5 244.1Q351.9 247.5 351.9 252.7V267.8Q351.9 271.0 350.3 272.7Q348.6 274.3 345.5 274.3Q342.4 274.3 340.7 272.7Q339.1 271.0 339.1 267.8V253.2Q339.1 250.0 338.0 248.6Q336.9 247.2 334.7 247.2Q331.8 247.2 330.1 249.1Q328.4 250.9 328.4 254.0V267.8Q328.4 274.3 321.9 274.3Z"/><rect style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" x="392.6" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle  cx="377.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" cx="377.0" cy="256.0" r="18.5"/><path style="fill:var(--bg);stroke:var(--bg)" stroke-width="10" stroke-linejoin="round" d="M430.3 274.5Q424.9 274.5 421.4 272.8Q417.9 271.1 416.2 267.8Q414.4 264.5 414.4 259.4V247.7H412.0Q409.7 247.7 408.4 246.4Q407.1 245.2 407.1 242.9Q407.1 240.6 408.4 239.4Q409.7 238.2 412.0 238.2H414.4V233.7Q414.4 230.6 416.1 228.9Q417.8 227.3 420.9 227.3Q423.9 227.3 425.6 228.9Q427.3 230.6 427.3 233.7V238.2H433.1Q435.5 238.2 436.8 239.4Q438.0 240.6 438.0 242.9Q438.0 245.2 436.8 246.4Q435.5 247.7 433.1 247.7H427.3V259.0Q427.3 261.6 428.5 262.9Q429.8 264.2 432.5 264.2Q433.5 264.2 434.5 264.0Q435.4 263.7 436.2 263.7Q437.3 263.6 438.1 264.4Q438.8 265.2 438.8 267.8Q438.8 270.0 438.2 271.5Q437.5 272.9 435.8 273.6Q434.8 274.0 433.1 274.2Q431.4 274.5 430.3 274.5Z"/><path style="fill:var(--ink)" d="M90.4 274.3Q87.2 274.3 85.4 272.6Q83.7 270.8 83.7 267.6V233.7H72.4Q69.7 233.7 68.3 232.3Q66.9 230.8 66.9 228.3Q66.9 225.7 68.3 224.3Q69.7 222.9 72.4 222.9H108.3Q110.9 222.9 112.3 224.3Q113.8 225.7 113.8 228.3Q113.8 230.8 112.3 232.3Q110.9 233.7 108.3 233.7H96.9V267.6Q96.9 270.8 95.3 272.6Q93.6 274.3 90.4 274.3Z"/><rect style="fill:var(--ink)" x="150.7" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle style="fill:none;stroke:var(--bg)" cx="135.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--ink)" cx="135.0" cy="256.0" r="18.5"/><circle style="fill:var(--bg)" cx="135.0" cy="256.0" r="3.7"/><circle style="fill:var(--bg)" cx="135.0" cy="245.3" r="2.8"/><circle style="fill:var(--bg)" cx="144.3" cy="250.6" r="2.8"/><circle style="fill:var(--bg)" cx="144.3" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="135.0" cy="266.7" r="2.8"/><circle style="fill:var(--bg)" cx="125.7" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="125.7" cy="250.6" r="2.8"/><path style="fill:var(--ink)" d="M176.1 287.3Q173.1 287.3 171.4 285.6Q169.8 284.0 169.8 280.8V244.0Q169.8 240.9 171.4 239.2Q173.0 237.6 176.1 237.6Q179.2 237.6 180.7 239.2Q182.1 240.5 182.3 242.9Q183.5 240.8 185.9 239.4Q189.0 237.4 193.1 237.4Q197.7 237.4 201.2 239.7Q204.7 241.9 206.7 246.0Q208.6 250.1 208.6 256.0Q208.6 261.6 206.7 265.8Q204.7 270.0 201.2 272.2Q197.7 274.5 193.1 274.5Q189.2 274.5 186.0 272.6Q183.8 271.3 182.6 269.4V280.8Q182.6 284.0 180.9 285.6Q179.2 287.3 176.1 287.3ZM189.1 265.0Q191.0 265.0 192.5 264.1Q194.0 263.1 194.9 261.1Q195.7 259.1 195.7 256.0Q195.7 251.1 193.8 249.0Q192.0 246.9 189.1 246.9Q187.1 246.9 185.6 247.8Q184.1 248.7 183.3 250.7Q182.4 252.7 182.4 256.0Q182.4 260.7 184.3 262.9Q186.1 265.0 189.1 265.0Z"/><path style="fill:var(--ink)" d="M234.6 274.5Q228.1 274.5 223.4 272.2Q218.7 269.9 216.2 265.7Q213.7 261.6 213.7 255.9Q213.7 250.4 216.1 246.3Q218.5 242.1 222.7 239.8Q226.9 237.4 232.3 237.4Q236.3 237.4 239.5 238.7Q242.8 240.0 245.1 242.4Q247.4 244.8 248.6 248.2Q249.8 251.6 249.8 255.7Q249.8 257.2 249.0 257.9Q248.2 258.5 246.4 258.5H225.9Q226.4 261.4 227.9 262.8Q230.2 265.0 235.0 265.0Q236.6 265.0 238.6 264.6Q240.7 264.2 242.6 263.5Q244.4 262.8 245.8 263.3Q247.2 263.7 247.9 264.8Q248.7 266.0 248.7 267.4Q248.8 268.8 248.1 270.1Q247.4 271.4 245.7 272.2Q243.2 273.3 240.4 273.9Q237.5 274.5 234.6 274.5ZM225.8 252.5H239.2Q239.1 250.5 238.5 249.1Q237.8 247.4 236.4 246.6Q235.0 245.7 232.9 245.7Q230.7 245.7 229.0 246.8Q227.4 247.8 226.6 249.8Q226.1 251.0 225.8 252.5Z"/><path style="fill:#ff3b5c" d="M297.9 274.5Q291.9 274.5 287.5 272.2Q283.0 270.0 280.6 265.8Q278.1 261.6 278.1 255.9Q278.1 251.6 279.5 248.2Q280.9 244.7 283.5 242.3Q286.1 239.9 289.7 238.7Q293.4 237.4 297.9 237.4Q300.0 237.4 302.3 237.8Q304.6 238.2 307.0 239.3Q308.7 240.0 309.4 241.3Q310.1 242.6 310.0 244.1Q309.9 245.6 309.2 246.9Q308.4 248.1 307.1 248.5Q305.8 249.0 304.1 248.2Q302.9 247.6 301.6 247.3Q300.4 247.1 299.2 247.1Q297.3 247.1 295.8 247.7Q294.4 248.2 293.3 249.4Q292.3 250.5 291.8 252.1Q291.3 253.8 291.3 255.9Q291.3 260.1 293.3 262.5Q295.4 264.8 299.2 264.8Q300.4 264.8 301.6 264.6Q302.9 264.3 304.1 263.7Q305.8 262.9 307.1 263.4Q308.4 263.9 309.1 265.1Q309.9 266.3 310.0 267.8Q310.0 269.3 309.3 270.6Q308.6 272.0 306.9 272.6Q304.5 273.6 302.2 274.1Q300.0 274.5 297.9 274.5Z"/><path style="fill:#ff3b5c" d="M321.9 274.3Q318.8 274.3 317.2 272.7Q315.5 271.0 315.5 267.8V228.7Q315.5 225.5 317.2 223.9Q318.8 222.2 321.9 222.2Q325.0 222.2 326.7 223.9Q328.4 225.5 328.4 228.7V242.6Q329.9 240.5 332.2 239.2Q335.3 237.4 339.4 237.4Q343.7 237.4 346.4 239.1Q349.2 240.7 350.5 244.1Q351.9 247.5 351.9 252.7V267.8Q351.9 271.0 350.3 272.7Q348.6 274.3 345.5 274.3Q342.4 274.3 340.7 272.7Q339.1 271.0 339.1 267.8V253.2Q339.1 250.0 338.0 248.6Q336.9 247.2 334.7 247.2Q331.8 247.2 330.1 249.1Q328.4 250.9 328.4 254.0V267.8Q328.4 274.3 321.9 274.3Z"/><rect style="fill:#ff3b5c" x="392.6" y="237.5" width="10.1" height="37.0" rx="5.0"/><circle style="fill:none;stroke:var(--bg)" cx="377.0" cy="256.0" r="19.3" stroke-width="1.6"/><circle style="fill:var(--ink)" cx="377.0" cy="256.0" r="18.5"/><circle style="fill:var(--bg)" cx="377.0" cy="256.0" r="3.7"/><circle style="fill:var(--bg)" cx="377.0" cy="245.3" r="2.8"/><circle style="fill:var(--bg)" cx="386.3" cy="250.6" r="2.8"/><circle style="fill:var(--bg)" cx="386.3" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="377.0" cy="266.7" r="2.8"/><circle style="fill:var(--bg)" cx="367.7" cy="261.4" r="2.8"/><circle style="fill:var(--bg)" cx="367.7" cy="250.6" r="2.8"/><path style="fill:#ff3b5c" d="M430.3 274.5Q424.9 274.5 421.4 272.8Q417.9 271.1 416.2 267.8Q414.4 264.5 414.4 259.4V247.7H412.0Q409.7 247.7 408.4 246.4Q407.1 245.2 407.1 242.9Q407.1 240.6 408.4 239.4Q409.7 238.2 412.0 238.2H414.4V233.7Q414.4 230.6 416.1 228.9Q417.8 227.3 420.9 227.3Q423.9 227.3 425.6 228.9Q427.3 230.6 427.3 233.7V238.2H433.1Q435.5 238.2 436.8 239.4Q438.0 240.6 438.0 242.9Q438.0 245.2 436.8 246.4Q435.5 247.7 433.1 247.7H427.3V259.0Q427.3 261.6 428.5 262.9Q429.8 264.2 432.5 264.2Q433.5 264.2 434.5 264.0Q435.4 263.7 436.2 263.7Q437.3 263.6 438.1 264.4Q438.8 265.2 438.8 267.8Q438.8 270.0 438.2 271.5Q437.5 272.9 435.8 273.6Q434.8 274.0 433.1 274.2Q431.4 274.5 430.3 274.5Z"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="tc" viewBox="106 193 812 640"><g><path style="fill:var(--bg);stroke:var(--lgl)" d="M228.0 320.82H531.2C577.1 320.8 659.6 254.6 727.9 226.2Q740.0 219.2 735.1 232.3C725.8 281.0 695.2 320.8 736.0 320.8H796.0A96 96 0 0 1 892.0 416.82V708.8199999999999A96 96 0 0 1 796.0 804.8199999999999H228.0A96 96 0 0 1 132.0 708.8199999999999V416.82A96 96 0 0 1 228.0 320.82Z" stroke-width="44" stroke-linejoin="round"/><path style="fill:var(--bg)" d="M228.0 320.82H531.2C577.1 320.8 659.6 254.6 727.9 226.2Q740.0 219.2 735.1 232.3C725.8 281.0 695.2 320.8 736.0 320.8H796.0A96 96 0 0 1 892.0 416.82V708.8199999999999A96 96 0 0 1 796.0 804.8199999999999H228.0A96 96 0 0 1 132.0 708.8199999999999V416.82A96 96 0 0 1 228.0 320.82Z"/><g style="fill:var(--lgl)" opacity=".22"><circle cx="322.0" cy="562.8" r="172"/><circle cx="702.0" cy="562.8" r="172"/><rect x="322.0" y="390.8" width="380" height="16"/></g><circle style="fill:var(--lgl);stroke:var(--bg)" cx="322.0" cy="562.8" r="96.8" fill-opacity=".45" stroke-width="8"/><circle style="fill:var(--bg)" cx="322.0" cy="562.8" r="19.4"/><circle style="fill:var(--bg)" cx="322.0" cy="506.7" r="14.5"/><circle style="fill:var(--bg)" cx="370.6" cy="534.7" r="14.5"/><circle style="fill:var(--bg)" cx="370.6" cy="590.9" r="14.5"/><circle style="fill:var(--bg)" cx="322.0" cy="619.0" r="14.5"/><circle style="fill:var(--bg)" cx="273.4" cy="590.9" r="14.5"/><circle style="fill:var(--bg)" cx="273.4" cy="534.7" r="14.5"/><circle style="fill:var(--lgl);stroke:var(--bg)" cx="702.0" cy="562.8" r="96.8" fill-opacity=".45" stroke-width="8"/><circle style="fill:var(--bg)" cx="702.0" cy="562.8" r="19.4"/><circle style="fill:var(--bg)" cx="702.0" cy="506.7" r="14.5"/><circle style="fill:var(--bg)" cx="750.6" cy="534.7" r="14.5"/><circle style="fill:var(--bg)" cx="750.6" cy="590.9" r="14.5"/><circle style="fill:var(--bg)" cx="702.0" cy="619.0" r="14.5"/><circle style="fill:var(--bg)" cx="653.4" cy="590.9" r="14.5"/><circle style="fill:var(--bg)" cx="653.4" cy="534.7" r="14.5"/><g style="stroke:var(--bg)" transform="translate(512 571.5) scale(1.4) translate(-512 -571.5)" stroke-width="8" stroke-linejoin="round" paint-order="stroke"><path style="fill:var(--lgt)" d="M313.5 597.5Q309.3 597.5 307.0 595.1Q304.7 592.8 304.7 588.5V543.3H289.6Q286.0 543.3 284.2 541.4Q282.3 539.5 282.3 536.1Q282.3 532.6 284.2 530.8Q286.0 528.9 289.6 528.9H337.4Q340.9 528.9 342.8 530.8Q344.7 532.6 344.7 536.1Q344.7 539.5 342.8 541.4Q340.9 543.3 337.4 543.3H322.3V588.5Q322.3 592.8 320.1 595.1Q317.9 597.5 313.5 597.5ZM366.6 597.7Q361.1 597.7 356.9 595.7Q352.7 593.6 350.4 590.1Q348.0 586.6 348.0 582.1Q348.0 576.9 350.7 574.0Q353.4 571.0 359.4 569.7Q365.3 568.4 375.2 568.4H378.8V567.0Q378.8 563.6 377.1 562.1Q375.3 560.7 371.0 560.7Q368.7 560.7 365.8 561.2Q362.9 561.8 359.4 563.1Q356.8 564.1 354.9 563.4Q353.1 562.7 352.1 561.1Q351.1 559.5 351.2 557.5Q351.2 555.6 352.4 553.9Q353.6 552.2 356.1 551.2Q360.7 549.5 364.6 548.9Q368.5 548.3 371.7 548.3Q379.6 548.3 384.7 550.6Q389.9 552.8 392.4 557.5Q395.0 562.1 395.0 569.4V588.8Q395.0 593.1 393.0 595.3Q390.9 597.5 387.1 597.5Q383.2 597.5 381.2 595.3Q379.3 593.3 379.1 589.9Q378.5 591.5 377.4 593.0Q375.7 595.2 372.9 596.4Q370.1 597.7 366.6 597.7ZM378.8 576.5H375.2Q371.5 576.5 369.0 577.0Q366.6 577.5 365.4 578.6Q364.3 579.7 364.3 581.4Q364.3 583.6 365.8 585.1Q367.4 586.5 370.4 586.5Q372.8 586.5 374.7 585.5Q376.5 584.4 377.7 582.5Q378.8 580.7 378.8 578.2ZM413.9 614.8Q409.9 614.8 407.6 612.5Q405.4 610.3 405.4 606.1V557.1Q405.4 552.9 407.6 550.7Q409.8 548.5 413.8 548.5Q417.9 548.5 420.0 550.7Q421.9 552.5 422.1 555.6Q423.8 552.8 426.8 550.9Q431.1 548.3 436.5 548.3Q442.7 548.3 447.3 551.3Q452.0 554.3 454.6 559.7Q457.2 565.2 457.2 573.0Q457.2 580.6 454.6 586.1Q452.0 591.7 447.3 594.7Q442.7 597.7 436.5 597.7Q431.3 597.7 427.0 595.2Q424.1 593.4 422.5 590.9V606.1Q422.5 610.3 420.3 612.5Q418.0 614.8 413.9 614.8ZM431.2 585.1Q433.8 585.1 435.7 583.8Q437.7 582.5 438.8 579.9Q440.0 577.2 440.0 573.0Q440.0 566.6 437.5 563.7Q435.0 560.9 431.2 560.9Q428.6 560.9 426.6 562.1Q424.5 563.4 423.4 566.0Q422.2 568.7 422.2 573.0Q422.2 579.3 424.7 582.2Q427.2 585.1 431.2 585.1ZM491.5 597.7Q482.8 597.7 476.5 594.6Q470.2 591.6 466.9 586.0Q463.5 580.5 463.5 572.9Q463.5 565.6 466.7 560.1Q470.0 554.6 475.6 551.4Q481.2 548.3 488.4 548.3Q493.7 548.3 498.0 550.0Q502.3 551.7 505.4 554.9Q508.4 558.1 510.0 562.6Q511.6 567.1 511.6 572.7Q511.6 574.6 510.6 575.5Q509.5 576.5 507.2 576.5H479.8Q480.5 580.2 482.5 582.1Q485.6 585.1 491.9 585.1Q494.0 585.1 496.8 584.6Q499.5 584.0 502.0 583.1Q504.5 582.1 506.3 582.7Q508.2 583.4 509.2 584.8Q510.2 586.3 510.3 588.2Q510.4 590.1 509.4 591.9Q508.4 593.6 506.2 594.6Q502.9 596.1 499.1 596.9Q495.3 597.7 491.5 597.7ZM479.7 568.4H497.6Q497.4 565.7 496.6 563.9Q495.7 561.7 493.8 560.5Q491.9 559.4 489.2 559.4Q486.2 559.4 484.0 560.8Q481.9 562.1 480.7 564.8Q480.0 566.4 479.7 568.4Z"/><path style="fill:#ff3b5c" d="M568.1 597.7Q560.1 597.7 554.2 594.7Q548.3 591.7 545.0 586.1Q541.8 580.5 541.8 572.9Q541.8 567.2 543.6 562.6Q545.4 558.1 548.9 554.8Q552.4 551.6 557.2 550.0Q562.1 548.3 568.1 548.3Q570.9 548.3 573.9 548.8Q577.0 549.4 580.2 550.8Q582.5 551.7 583.5 553.5Q584.4 555.2 584.3 557.2Q584.1 559.2 583.1 560.9Q582.1 562.5 580.3 563.1Q578.6 563.7 576.3 562.7Q574.8 561.9 573.1 561.5Q571.4 561.1 569.9 561.1Q567.3 561.1 565.3 561.9Q563.4 562.7 562.0 564.2Q560.7 565.7 560.0 567.9Q559.3 570.1 559.3 572.9Q559.3 578.5 562.0 581.7Q564.8 584.8 569.9 584.8Q571.4 584.8 573.1 584.5Q574.7 584.2 576.3 583.3Q578.6 582.3 580.3 582.9Q582.0 583.5 583.0 585.2Q584.1 586.8 584.2 588.8Q584.3 590.8 583.3 592.6Q582.3 594.3 580.1 595.2Q576.9 596.6 573.9 597.1Q570.9 597.7 568.1 597.7ZM599.6 597.5Q595.6 597.5 593.4 595.3Q591.2 593.1 591.2 588.8V536.7Q591.2 532.5 593.4 530.3Q595.6 528.1 599.7 528.1Q603.8 528.1 606.0 530.3Q608.3 532.5 608.3 536.7V555.2Q610.3 552.5 613.4 550.7Q617.6 548.3 623.1 548.3Q628.7 548.3 632.4 550.5Q636.0 552.6 637.9 557.2Q639.7 561.8 639.7 568.7V588.8Q639.7 593.1 637.5 595.3Q635.3 597.5 631.1 597.5Q627.0 597.5 624.8 595.3Q622.6 593.1 622.6 588.8V569.3Q622.6 565.0 621.1 563.2Q619.6 561.4 616.7 561.4Q612.9 561.4 610.6 563.8Q608.3 566.3 608.3 570.4V588.8Q608.3 597.5 599.6 597.5ZM666.6 597.7Q661.1 597.7 656.9 595.7Q652.7 593.6 650.4 590.1Q648.0 586.6 648.0 582.1Q648.0 576.9 650.7 574.0Q653.4 571.0 659.4 569.7Q665.3 568.4 675.2 568.4H678.8V567.0Q678.8 563.6 677.1 562.1Q675.3 560.7 671.0 560.7Q668.7 560.7 665.8 561.2Q662.9 561.8 659.4 563.1Q656.8 564.1 654.9 563.4Q653.1 562.7 652.1 561.1Q651.1 559.5 651.2 557.5Q651.2 555.6 652.4 553.9Q653.6 552.2 656.1 551.2Q660.7 549.5 664.6 548.9Q668.5 548.3 671.7 548.3Q679.6 548.3 684.8 550.6Q689.9 552.8 692.4 557.5Q695.0 562.1 695.0 569.4V588.8Q695.0 593.1 693.0 595.3Q690.9 597.5 687.1 597.5Q683.2 597.5 681.2 595.3Q679.3 593.3 679.1 589.9Q678.5 591.5 677.4 593.0Q675.7 595.2 672.9 596.4Q670.1 597.7 666.6 597.7ZM678.8 576.5H675.2Q671.5 576.5 669.0 577.0Q666.6 577.5 665.4 578.6Q664.3 579.7 664.3 581.4Q664.3 583.6 665.8 585.1Q667.4 586.5 670.4 586.5Q672.8 586.5 674.7 585.5Q676.5 584.4 677.7 582.5Q678.8 580.7 678.8 578.2ZM730.2 597.7Q723.1 597.7 718.4 595.5Q713.7 593.2 711.4 588.8Q709.1 584.3 709.1 577.6V561.9H705.9Q702.8 561.9 701.1 560.3Q699.3 558.7 699.3 555.6Q699.3 552.6 701.1 551.0Q702.8 549.4 705.9 549.4H709.1V543.4Q709.1 539.2 711.3 537.0Q713.5 534.8 717.6 534.8Q721.7 534.8 724.0 537.0Q726.2 539.2 726.2 543.4V549.4H734.0Q737.2 549.4 738.8 551.0Q740.5 552.6 740.5 555.6Q740.5 558.7 738.8 560.3Q737.2 561.9 734.0 561.9H726.2V577.1Q726.2 580.6 727.8 582.3Q729.5 583.9 733.2 583.9Q734.5 583.9 735.7 583.7Q737.0 583.4 738.1 583.3Q739.6 583.2 740.6 584.3Q741.6 585.3 741.6 588.8Q741.6 591.7 740.7 593.7Q739.8 595.6 737.6 596.5Q736.2 597.0 733.9 597.4Q731.6 597.7 730.2 597.7Z"/></g></g></symbol></svg>
 <main>
   <header><h1><svg class="lg" role="img" aria-label="Tape chat"><use href="#tc"/></svg></h1><span class="dot" id="net" role="img" aria-label="中継"></span><span class="sp"></span>
     <button class="mebtn" id="me" data-act="me" aria-label="あなた"></button><button class="ib" data-act="info" aria-label="ご案内">i</button></header>
@@ -234,6 +237,14 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="sig.js"></script>
 <script>
+// 言葉：端末の言語から選ぶ。日本語はそのまま。10言語にない言葉の端末では英語。その言語の表（i18n/xx.js）だけを読む
+const I18N_DIR = "i18n/", LANGS = ["en", "zh", "hi", "es", "ar", "fr", "pt", "ru", "id"];
+const LANG = (() => { try { if (window.__LANG) return window.__LANG; } catch (e) {}
+  for (const l of (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""])) { const p = String(l).toLowerCase().slice(0, 2); if (p === "ja") return "ja"; if (LANGS.includes(p)) return p; }
+  return "en"; })();
+if (LANG !== "ja") { document.documentElement.lang = LANG; if (LANG === "ar") document.documentElement.dir = "rtl"; document.write('<script src="' + I18N_DIR + LANG + '.js"><\/script>'); }
+</script>
+<script>
 // recapp：声のテープ。できることは ●（いまの位置から、聞こえている声を流しながら録る）だけ。途中ならいっしょに、最後のあとなら続きになる。むずかしいことは裏で自動でする。
 // 記録（4150）と ♡（4151）を署名して中継に置く。音・写真・動画は置き場（Blossom）に置き、記録には指紋だけを書く。
 "use strict";
@@ -241,12 +252,32 @@ const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp";                             // 運用版の目印（テスト版と混ざらない）
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
-const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+const VERIFY_URL = "verify.js";   // 署名を裏側で確かめる（同じ場所の verify.js）
+const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];   // 中継（同時に全部へ送る）。専用の中継（relay/）を置いたら、ここに足すだけでよい
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
 const WMAX = 60, NMAX = 20, FMAX = 80000, LMAX = 500, IMAX = 60000, RECMAX = T.recmax || 600, FLATN = 8, VMAX = 30 * 1024 * 1024;   // 音が8本たまったら、前の音を1本にして重ねる
 const CHQ = T.chunk || 60, WIN = T.win || 15000;   // 長い音は1分ずつの切れ端に刻んで置く（すぐ鳴りはじめ、途中からは近くだけ取る）。▶ のとき先に待つのは15秒ぶんまで
 const STAGES = [[0, "🌰"], [1, "🌱"], [3, "🌿"], [8, "🌳"], [20, "🌳✨"]];
 const ISSUES = "https://github.com/nndahedeyo/recapp/issues";
+// 訳す：画面に出た日本語の文字（字・aria-label・title・placeholder）を、表のとおりに置きかえる。表にないものは置きかえない
+const TR = (() => {
+  const dry = !!window.__I18N_DRY; if (LANG === "ja" && !dry) return null;
+  const I = window.I18N || {d: {}, p: []}, D = I.d || {}, PT = (I.p || []).map(([r, v]) => [new RegExp("^" + r + "$"), v]), JP = /[\u3040-\u30ff\u3400-\u9fff]/, AT = ["aria-label", "title", "placeholder", "alt"];
+  const miss = new Set();
+  function tr(s) { const k = String(s).trim(); if (!k || !JP.test(k)) return null; let v = Object.prototype.hasOwnProperty.call(D, k) ? D[k] : undefined;
+    if (v === undefined) for (const [re, f] of PT) { const m = re.exec(k); if (m) { v = f.replace(/\$(\d)/g, (_, i) => m[i] || ""); break; } }
+    if (v === undefined) { if (!miss.has(k)) { miss.add(k); if (dry) console.log("I18NMISS " + k); } return null; }
+    return dry ? null : String(s).replace(k, v); }
+  function attrs(n) { for (const a of AT) { const x = n.getAttribute(a); if (x) { const v = tr(x); if (v !== null && v !== x) n.setAttribute(a, v); } } }
+  function walk(n) { if (n.nodeType === 3) { const v = tr(n.nodeValue); if (v !== null && v !== n.nodeValue) n.nodeValue = v; return; }
+    if (n.nodeType !== 1 || n.tagName === "SCRIPT" || n.tagName === "STYLE") return; attrs(n); for (let c = n.firstChild; c; c = c.nextSibling) walk(c); }
+  const mo = new MutationObserver(ms => { for (const m of ms) { if (m.type === "childList") m.addedNodes.forEach(walk); else if (m.type === "characterData") walk(m.target); else if (m.target.nodeType === 1) attrs(m.target); } });
+  mo.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: AT});
+  if (document.body) walk(document.body); if (I.title && !dry) document.title = I.title;
+  return {t: s => { const v = tr(s); return v === null ? s : v; }, miss};
+})();
+const t = s => TR ? TR.t(s) : s;   // 画面の外に出る言葉（共有の文・ファイル名など）に使う
+const tf = (k, ...a) => t(k).replace(/\{(\d)\}/g, (_, i) => a[i] == null ? "" : a[i]);   // 太字などで分かれた文は、文ごと訳す（{0} に名前・時間などが入る）
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const now = () => Math.floor(Date.now() / 1000);
 const HEX = /^[0-9a-f]{64}$/;
@@ -342,6 +373,14 @@ let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
 function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
 function keep(ev) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").put(ev, ev.id); } catch (e) {} }
+function prune(all) {   // 8000本をこえたら整える（いま画面に出ているものは変えない。次に開いたときから軽くなる）
+  const km = all.filter(e => e.kind === KM); if (km.length <= (T.prunen || 8000) || !db) return;
+  const keep = new Set(); km.sort((a, b) => b.created_at - a.created_at);
+  const up = id => { for (let x = items.get(id), n = 0; x && n < 5000 && !keep.has(x.id); n++) { keep.add(x.id); if (x.flat) break; x = parentOf(x); } };
+  for (const e of km) { const it = items.get(e.id); if (e.pubkey === ME || (e.tags || []).some(t => t[0] === "z")) keep.add(e.id); }
+  for (const e of km.slice(0, T.keepn || 5000)) up(e.id); for (const id of [...keep]) up(id); for (const l of LINKS.values()) { if (keep.has(l.a) || keep.has(l.b)) { up(l.a); up(l.b); } }
+  for (const e of km) if (!keep.has(e.id)) unkeep(e.id);
+}
 function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { const r = db.transaction("ev").objectStore("ev").getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); } catch (e) { ok([]); } }); }
 
 // ---------- 記録を読む ----------
@@ -375,12 +414,21 @@ function parseThing(ev, o, rid) {
   if (rid) for (const r of [snd, flat]) if (r) r.k = o.__kt || ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）。テープごとの鍵があれば、それで
   return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
 }
+// 署名の確かめ：画面を止めないよう裏側（verify.js）で。たくさん届いても順に。裏側が使えない・返事がないときは、ここで確かめる
+const VW = (() => { try { const s = document.querySelector('script[src$="sig.js"]'); if (!s || typeof Worker === "undefined" || new URL(s.src).origin !== location.origin) return null; const w = new Worker(VERIFY_URL); w.postMessage({sig: s.src}); return w; } catch (e) { return null; } })();
+const VQ = new Map(); let vn = 0;
+if (VW) { VW.onmessage = m => { const r = VQ.get(m.data && m.data.n); if (r) { VQ.delete(m.data.n); clearTimeout(r.t); r.ok(m.data.ok === true); } }; VW.onerror = () => { for (const [n, r] of VQ) { clearTimeout(r.t); VQ.delete(n); Sig.verifyEvent(r.ev).then(r.ok, () => r.ok(false)); } }; }
+function verifyEv(ev) {
+  if (!VW) return Sig.verifyEvent(ev);
+  if (VQ.size > 6000) return Promise.resolve(false);   // いたずらで大量に届いたときは、待ちきれない分を捨てる（あとでまた届く）
+  return new Promise(ok => { const n = ++vn, t = setTimeout(() => { if (VQ.delete(n)) Sig.verifyEvent(ev).then(ok, () => ok(false)); }, 15000); VQ.set(n, {ok, t, ev}); VW.postMessage({n, ev}); });
+}
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
   if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
-  if (!mine && !(await Sig.verifyEvent(ev))) return false;   // 署名と合わない記録は使わない
+  if (!mine && !(await verifyEv(ev))) return false;   // 署名と合わない記録は使わない
   if (ev.kind === 5) {   // 消す：作った本人が頼んだものだけ、画面から外す（あとから届いても入れない）
     seen.add(ev.id); let n = 0;
     for (const t of (ev.tags || []).slice(0, 50)) if (t[0] === "e" && HEX.test(String(t[1]))) { DEL.set(t[1], ev.pubkey); const it = items.get(t[1]); if (it && it.pk === ev.pubkey) { items.delete(t[1]); unkeep(t[1]); n++; } for (const [k, l] of LINKS) if (l.id === t[1] && l.pk === ev.pubkey) { LINKS.delete(k); n++; } }
@@ -473,8 +521,8 @@ const leaves = () => (index(), [...items.values()].filter(it => !kidsOf(it.id).l
 function draw() {
   if (!dirty) return; dirty = false; index(); drawMe();
   const list = leaves(), n = list.length;
-  $("list").innerHTML = n ? list.slice(0, LIMIT).map(it => rowHTML(it)).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : "")
-    : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいテープ">${P.rec.replace("<svg", '<svg style="width:40px;height:40px;fill:#fff"')}</button><span>押して、話す・歌う・弾く</span><span style="font-size:12.5px">だれかのテープを開いて ● を押すと、<br>その声を流しながら録れます。<br>途中で押せば、いっしょに。最後のあとなら、続きに。</span></div>`;
+  $("list").innerHTML = n ? list.slice(0, LIMIT).map(it => rowHTML(it)).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : OLD.done ? "" : `<button class="more" data-act="older" aria-label="もっと見る"${OLD.busy ? " disabled" : ""}>…</button>`)
+    : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいテープ">${P.rec.replace("<svg", '<svg style="width:40px;height:40px;fill:#fff"')}</button><span>押して、話す・歌う・弾く</span><span style="font-size:12.5px">${tf("だれかのテープを開いて ● を押すと、<br>その声を流しながら録れます。<br>途中で押せば、いっしょに。最後のあとなら、続きに。")}</span></div>`;
   $("list").style.border = n ? "" : "0"; $("list").style.background = n ? "" : "none";
   document.querySelector("body>.fab").hidden = !n;
 }
@@ -499,7 +547,7 @@ async function running(c) {   // 音の出口が動くのを待つ（待ちす�
 }
 const within = (p, ms) => Promise.race([p, new Promise((_, n) => setTimeout(() => n(new Error("時間切れ")), ms))]);
 addEventListener("pointerdown", () => { if (AC || document.querySelector("[data-act=play],[data-act=seq],[data-act=pdraft],[data-act=one]")) unlock(); }, {capture: true, passive: true});
-const BMAX = 24e6, MIXN = 16;   // 取り置く音は約100MBまで（古いものから手放す）。17層からは、先に1本にまとめて流す
+const BMAX = ((navigator.deviceMemory && navigator.deviceMemory <= 4) || /iPhone|iPad|iPod/.test(navigator.userAgent || "")) ? 12e6 : 24e6, MIXN = 16;   // メモリの少ない端末・iPhone は約50MBまで   // 取り置く音は約100MBまで（古いものから手放す）。17層からは、先に1本にまとめて流す
 async function sha256(buf) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2, "0")).join(""); }
 function hold(x, b) { bufs.set(x, b); bsz += b.length * b.numberOfChannels; for (const [k, v] of bufs) { if (bsz <= BMAX || k === x) break; bufs.delete(k); bsz -= v.length * v.numberOfChannels; } }
 let slots = 6; const waitq = [];   // 置き場から同時に取るのは6つまで
@@ -943,17 +991,17 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
   const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
     : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
-    : draft && draft.link ? ["ok", `⛓ 「${esc(titleOf(items.get(draft.link)) || "名前のないテープ")}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>`]
-    : draft && draft.keep ? ["ok", `${mutes(CUR.id).size ? `止めた声（${mutes(CUR.id).size}つ）を外して、` : ""}いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>`]
-    : d && d.imp ? ["ok", `✓ 取り込みました（${esc(d.imp)}・${secOf(d.d)}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b><small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
-    : d ? ["ok", `✓ 録れました（${secOf(d.d)}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b><small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
+    : draft && draft.link ? ["ok", tf("⛓ 「{0}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>", esc(titleOf(items.get(draft.link)) || t("名前のないテープ")))]
+    : draft && draft.keep ? ["ok", mutes(CUR.id).size ? tf("止めた声（{0}つ）を外して、いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>", mutes(CUR.id).size) : tf("いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>")]
+    : d && d.imp ? ["ok", tf("✓ 取り込みました（{0}・{1}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", esc(d.imp), secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
+    : d ? ["ok", tf("✓ 録れました（{0}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
     : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。${{pub: "だれでも聞けて、この上に録れます", priv: "共有（⤴）でリンクを送った人だけが聞けて、この上に録れます", self: "あなただけが聞けます"}[scopeOf(CUR)]}`])
     : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
     : LINKED ? ["ok", "⛓ つなぎました。下の「つながっているテープ」から行き来できます"]
-    : !CUR ? ["", "<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>"]
-    : atEnd() ? ["", `<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>${nextOf(CUR.id).length ? "<small>このあとにつづくテープは、下の「つながっているテープ」に</small>" : ""}`]
-    : changed() ? ["", "<b>●</b> で、いまの聞こえ方のまま録る。録らずに、いまの聞こえ方のテープを残すなら <b>残す</b>"]
-    : ["", `<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます<small>上の帯をさわると位置が動き、横棒を押すとその声の音量・響き・止める。アイコンを押すと、その人のプロフィール</small>`];
+    : !CUR ? ["", tf("<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>")]
+    : atEnd() ? ["", tf("<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>") + (nextOf(CUR.id).length ? "<small>このあとにつづくテープは、下の「つながっているテープ」に</small>" : "")]
+    : changed() ? ["", tf("<b>●</b> で、いまの聞こえ方のまま録る。録らずに、いまの聞こえ方のテープを残すなら <b>残す</b>")]
+    : ["", tf("<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます") + "<small>上の帯をさわると位置が動き、横棒を押すとその声の音量・響き・止める。アイコンを押すと、その人のプロフィール</small>"];
   const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
 function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つなぐ。録ったあと・選んだあとは ↺・▶・✓（ボタンの下に、何をするかを書く）
@@ -1091,10 +1139,10 @@ function openWho(pk, src = "") {
     ${mine ? `<div class="mef">
       <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
       <input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}" autocomplete="off">
-      <p class="hint">アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください</p>
+      <p class="hint">${tf("アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください")}</p>
       <div class="tp">${ib("saveme", "send", "アイコンと名前をきめる", "", "huge go")}</div>
       <h3>ほかのブラウザ・端末でも使う</h3>
-      ${kb ? `<p class="hint">✓ パスキー（Face ID・指紋など）で守っています。ほかのブラウザでは、ここの「<b>パスキーで戻る</b>」を押すだけで、同じあなたになります</p>`
+      ${kb ? `<p class="hint">${tf("✓ パスキー（Face ID・指紋など）で守っています。ほかのブラウザでは、ここの「<b>パスキーで戻る</b>」を押すだけで、同じあなたになります")}</p>`
         : `<p class="hint">パスキー（Face ID・指紋など）で守ると、ほかのブラウザ・機種でも同じあなたで使えます。パスキーは iPhone・Android・パソコンのパスワード管理に入り、機種を変えても残ります</p><button class="btn pri" data-act="pksave">パスキーで守る</button>`}
       <button class="btn" data-act="pkrestore">パスキーで戻る（前に使っていたあなたに）</button>
       <p class="hint" style="font-size:12px">戻ると、このブラウザはパスキーのあなたになります。このブラウザで送った記録は、いまの名前のまま残ります</p></div>`
@@ -1164,17 +1212,37 @@ function shrink(file, side = 256) {
 
 // ---------- 中継 ----------
 const net = {ws: [], up: 0};
+// 前に受け取った分（この端末にあるもの）の、いちばん新しい時刻。開くたびはそれより少し前（1時間）からだけたずねる。未来の時刻は信じない
+const SYNC = {};
+function syncFrom(evs) { const t = now(); let km = 0; for (const e of evs) { const c = Math.min(Number(e.created_at) || 0, t); if (!(c > (SYNC[e.kind] || 0))) continue; SYNC[e.kind] = c; } for (const e of evs) if (e.kind === KM) km++; if (km < (T.syncmin ?? 300)) delete SYNC[KM]; }   // 手元が少ないうちは、はじめてと同じにたずねる
+const since = k => SYNC[k] ? {since: SYNC[k] - 3600} : {};
+const FIRSTN = T.firstn ?? 4, WANTN = 20, PGN = T.pagen || 500;   // はじめては4ページ（2000本）まで。リンクのテープが見つからないときは20ページまでさかのぼる
+let OLD = {busy: 0, done: false};
+function older() { if (OLD.done || OLD.busy) return; let min = now(); for (const it of items.values()) if (!it.room) min = Math.min(min, it.at); for (const w of net.ws) if (w && w.ok) { OLD.busy++; w.pg = {n: 0, got: 0, min: min + 1, old: true}; try { w.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: min, limit: PGN}])); } catch (e) { OLD.busy--; } } }
+// 足りないもの：元のテープ（声をたどるのに要る）・つながりの先。印でたずねる（1回の起動で2000まで。同じものは二度たずねない）
+const ASKED = new Set(); let needT = 0;
+function need() { clearTimeout(needT); needT = setTimeout(() => { const ids = [];
+  for (const it of items.values()) { if (it.on && !items.has(it.on) && HEX.test(it.on) && !ASKED.has(it.on) && !DEL.has(it.on)) ids.push(it.on); if (ids.length >= 100) break; }
+  for (const l of LINKS.values()) for (const x of [l.a, l.b]) if (x && !items.has(x) && HEX.test(x) && !ASKED.has(x) && ids.length < 100) ids.push(x);
+  if (!ids.length || ASKED.size >= 2000) return; for (const x of ids) ASKED.add(x);
+  const q = JSON.stringify(["REQ", "need", {ids: [...new Set(ids)], limit: ids.length}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }, 400); }
 function connect() { RELAYS.forEach((u, i) => dial(i, u, 0)); }
 function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: 500}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000}])); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000, ...since(KL)}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
-    else if (d[0] === "EVENT" && d[2]) { if (d[1] === "all" || d[1] === "pg") { ws.pg.got++; ws.pg.min = Math.min(ws.pg.min, d[2].created_at || ws.pg.min); } await take(d[2]); later(); }
-    else if (d[0] === "EOSE" && (d[1] === "all" || d[1] === "pg")) { if (d[1] === "pg") ws.send(JSON.stringify(["CLOSE", "pg"])); if (ws.pg.got >= 400 && ws.pg.n < 20) { ws.pg.n++; ws.pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: ws.pg.min - 1, limit: 500}])); } }
+    else if (d[0] === "EVENT" && d[2]) { if (d[1] === "all" || d[1] === "pg") { ws.pg.got++; ws.pg.min = Math.min(ws.pg.min, d[2].created_at || ws.pg.min); } if (await take(d[2]) && d[2].kind === KM) need(); later(); }
+    else if (d[0] === "EOSE" && (d[1] === "all" || d[1] === "pg")) { if (d[1] === "pg") ws.send(JSON.stringify(["CLOSE", "pg"]));
+      // 続きをたずねるのは：新しい分がまだある（1時間前からの範囲の中だけ）・はじめて（4ページまで）・リンクのテープがまだ見つからない（20ページまで）・「…」でさかのぼっている（1ページ）
+      const pg = ws.pg, cap = WANT ? WANTN : pg.old ? 1 : pg.s && pg.s.since ? 20 : FIRSTN;
+      if (pg.got >= PGN * 0.8 && pg.n < cap) { pg.n++; pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: pg.min - 1, limit: PGN, ...(pg.old || WANT ? {} : pg.s || {})}])); }
+      else { if (pg.old) { pg.old = false; OLD.busy = Math.max(0, OLD.busy - 1); if (pg.got === 0 && !OLD.busy) OLD.done = true; dirty = true; later(); }
+ } }
+    else if (d[0] === "EOSE" && d[1] === "need") { ws.send(JSON.stringify(["CLOSE", "need"])); need(); }
     else if (d[0] === "OK" && d[2] === true) { const n = S.out.length; S.out = S.out.filter(e => e.id !== d[1]); if (S.out.length !== n) { LS.set("out", S.out); showNet(); } }
   };
   ws.onclose = () => { ws.ok = false; count(); if (net.ws[i] === ws) setTimeout(() => dial(i, url, fails + 1), Math.min(60, 2 ** (fails + 1)) * 1000); };
@@ -1186,25 +1254,25 @@ let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 
 // ---------- 注意・しくみ ----------
 const CAUTION = `<ul class="cau">
-  <li><b>18歳未満の人は使わないでください。</b></li>
-  <li>自分の声・音か、使ってよいと許されたものだけを録ってください。本名・住所など、個人のことは話さないでください。</li>
-  <li><b>公開で送ったものは、🗑 で消すように頼めますが、残ることがあります。</b>非公開・自分だけは、消すと鍵を捨てるので、だれも開けなくなります。</li>
-  <li>置き場は無料のサービスです。大事な録音は、手元にも残してください。</li>
-  <li><b>違法なものや、人を傷つける使い方が目立つときは、公開をやめることがあります。</b></li>
-  <li>知らせたいことは <a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub の Issues</a> へ（個別の返事はしません）。</li>
+  <li>${tf("<b>18歳未満の人は使わないでください。</b>")}</li>
+  <li>${tf("自分の声・音か、使ってよいと許されたものだけを録ってください。本名・住所など、個人のことは話さないでください。")}</li>
+  <li>${tf("<b>公開で送ったものは、🗑 で消すように頼めますが、残ることがあります。</b>非公開・自分だけは、消すと鍵を捨てるので、だれも開けなくなります。")}</li>
+  <li>${tf("置き場は無料のサービスです。大事な録音は、手元にも残してください。")}</li>
+  <li>${tf("<b>違法なものや、人を傷つける使い方が目立つときは、公開をやめることがあります。</b>")}</li>
+  <li>${tf("知らせたいことは {0} へ（個別の返事はしません）。", `<a href="${ISSUES}" target="_blank" rel="noopener noreferrer">GitHub Issues</a>`)}</li>
 </ul>`;
 const LEG = (k, t) => `<p style="display:flex;gap:10px;align-items:center"><span class="ib" style="width:34px;height:34px;pointer-events:none;flex:none">${P[k] || k}</span><span>${t}</span></p>`;
 function openInfo(first) {   // ご案内（はじめて開いたときも、i からも、同じもの。#info でだれでも開ける）
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false;
   sh.innerHTML = `<div class="sh info" role="dialog" aria-label="ご案内">${first ? "" : `<div class="bar">${ib("close", "back", "もどる")}</div>`}
     <h2 class="glogo" style="margin:0"><svg class="lg" role="img" aria-label="Tape chat"><use href="#tc"/></svg></h2>
-    <p>みんなで声と音を重ねていくテープです。登録はいりません。</p>
-    ${LEG("play", "<b>聞く</b>：テープを開いて <b>▶</b>")}
-    ${LEG("rec", "<b>録る</b>：<b>●</b> で、聞きながら重ねて録る。途中なら<b>いっしょに</b>、最後なら<b>続き</b>（1回10分まで）")}
-    ${LEG("send", "<b>送る</b>：よければ <b>✓</b>。元のテープは残ります")}
-    <p class="sub">⤴ 共有（リンク・音のファイル・ファイルから入れる）・⛓ つなぐ・🗑 消す。ボタンは長押しすると説明が出ます。右上の名前から、パスキーで守るとほかの端末でも使えます。</p>
+    <p>${tf("みんなで声と音を重ねていくテープです。登録はいりません。")}</p>
+    ${LEG("play", tf("<b>聞く</b>：テープを開いて <b>▶</b>"))}
+    ${LEG("rec", tf("<b>録る</b>：<b>●</b> で、聞きながら重ねて録る。途中なら<b>いっしょに</b>、最後なら<b>続き</b>（1回10分まで）"))}
+    ${LEG("send", tf("<b>送る</b>：よければ <b>✓</b>。元のテープは残ります"))}
+    <p class="sub">${tf("⤴ 共有（リンク・音のファイル・ファイルから入れる）・⛓ つなぐ・🗑 消す。ボタンは長押しすると説明が出ます。右上の名前から、パスキーで守るとほかの端末でも使えます。")}</p>
     <h3>だれが聞けるか</h3>
-    <p class="sub"><b>公開</b>：だれでも<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ（非公開・自分だけは、この端末で鍵をかけてから置きます）</p>
+    <p class="sub">${tf("<b>公開</b>：だれでも<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ（非公開・自分だけは、この端末で鍵をかけてから置きます）")}</p>
     <h3>${first ? "使う前に" : "気をつけること"}</h3>${CAUTION}
     ${first ? `<div class="foot"><span></span><button class="btn pri" data-act="first">OK</button></div>` : ""}</div>`;
 }
@@ -1244,6 +1312,7 @@ document.addEventListener("click", async e => {
   else if (a === "del") { if (CUR) await delTape(CUR.id); }
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
+  else if (a === "older") { older(); dirty = true; draw(); }
   else if (a === "join") { stopAll(); SENT = ""; LINKED = false; PICK = !PICK; drawRec(); }
   else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: 0, link: b.dataset.id}; drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
   else if (a === "me") openWho(ME);
@@ -1284,11 +1353,11 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   let pre = m[1]; if (pre.length === 11) { try { const b = unb64u(pre); if (b.length !== 8) return; pre = Sig.hex(b); } catch (e) { return; } }   // 短いリンク：印の頭16文字
   if (m[2]) { try { const k = unb64u(m[2]); if (k.length === 32) await addRoom(Sig.hex(k)); } catch (e) {} try { history.replaceState(null, "", location.pathname + location.search + "#" + m[1]); } catch (e) {} }
   const id = items.has(pre) ? pre : [...items.keys()].find(k => k.startsWith(pre));
-  if (id) openView(id); else WANT = pre;
+  if (id) openView(id); else { WANT = pre; older(); }   // 見つからなければ、中継をさかのぼって探す（20ページまで）
 }
 (async () => {
   await idb(); try { SELF = await addRoom(await selfKey(), true); } catch (e) {}
-  for (const ev of await loadAll()) await take(ev, true);
+  { const all = await loadAll(); syncFrom(all); for (const ev of all) await take(ev, true); prune(all); }
   for (const ev of S.out) await take(ev, true);
   draw(); showNet(); connect();
   { const b = LS.get("kbak", null); if (b && now() - LS.get("kbakAt", 0) > 7 * 86400) { LS.set("kbakAt", now()); put(SK, KB, JSON.stringify(b), []); } }   // 無料の中継は古いものを消すことがあるので、ときどき置き直す
@@ -1296,7 +1365,7 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }};
+window.__recapp = {ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
 </script>
 </body>
 </html>
