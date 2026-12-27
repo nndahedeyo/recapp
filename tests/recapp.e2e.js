@@ -8,6 +8,7 @@ let bad = 0; const check = (l, c, x) => { if (!c) bad++; console.log((c ? "OK  "
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (await fn()) return true; } catch (e) {} await sleep(100); } return false; }
 // 試しの音：和音とハイハット（いろいろな高さを含む、ふつうの曲に近い音）
+const Sig = require("../sig.js");
 const LIVEAPP = process.env.APP === "live";   // 運用版（index.html）を試すとき：APP=live（目印は recapp）
 let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 function wav(sec, f0) { const sr = 48000, n = sr * sec, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
@@ -44,13 +45,16 @@ async function blossom(route) {
   if (!b) return route.fulfill({status: 404, headers: CORS, body: ""});
   return route.fulfill({status: 200, headers: {...CORS, "content-type": b.type || "application/octet-stream"}, body: swap.has(x) ? Buffer.from("すりかえ") : b.body});
 }
-const subs = new Set(), dels = [], badDel = [], RELAY = {noDel: false};
+const subs = new Set(), dels = [], badDel = [], RELAY = {noDel: false, reqs: []};
 function relay(ws) {
   if (!/^wss:\/\/(relay\.damus\.io|nos\.lol|relay\.primal\.net)\/?$/.test(ws.url())) realSockets++;
   ws.onMessage(m => { const d = JSON.parse(m);
-    if (d[0] === "REQ") { const f = d[2] || {}, ok = e => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
+    if (d[0] === "REQ") { const f = d[2] || {}; RELAY.reqs.push({ws, id: d[1], f, at: Date.now()});   // 本物の中継と同じく ids・since・until・limit にしたがう（新しい順に limit まで）
+      const ok = e => (!f.ids || f.ids.includes(e.id)) && (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && (!f.until || e.created_at <= f.until) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
+      const live = e => (!f.ids || f.ids.includes(e.id)) && (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
       for (const s0 of [...subs]) if (s0.ws === ws && s0.id === d[1]) subs.delete(s0);
-      for (const e of store.filter(ok)) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok}); }
+      const hit = store.filter(ok).sort((x, y) => y.created_at - x.created_at).slice(0, Number.isInteger(f.limit) ? f.limit : 1e9);
+      for (const e of hit) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok: live}); }
     if (d[0] === "EVENT" && d[1].kind >= 30000 && d[1].kind < 40000) { const e = d[1], dt = ((e.tags || []).find(t => t[0] === "d") || [])[1]; const i = store.findIndex(x => x.kind === e.kind && x.pubkey === e.pubkey && ((x.tags || []).find(t => t[0] === "d") || [])[1] === dt); if (i >= 0) { if (store[i].created_at > e.created_at) { ws.send(JSON.stringify(["OK", e.id, false, "duplicate: older"])); return; } store.splice(i, 1); } }   // 差しかえ式（NIP-01）：同じ人・同じ種類・同じ d は、新しいものだけ
     if (d[0] === "EVENT" && d[1].kind === 5 && !RELAY.noDel) { const e = d[1], ids = (e.tags || []).filter(t => t[0] === "e").map(t => t[1]); for (let i = store.length - 1; i >= 0; i--) if (ids.includes(store[i].id) && store[i].pubkey === e.pubkey) store.splice(i, 1); }   // 中継も、本人の頼みなら消す（NIP-09）
     if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
@@ -327,7 +331,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   if (!LIVEAPP) {   // 試しのテープはテスト版だけ
   // 10) 試しのテープ（止まったら続きから・二重に入れない）
   const F = await dev("F"); await H(F, () => { localStorage.setItem("recapp-test.seed5", "1"); localStorage.setItem("recapp-test.seedp", "[\"x\",\"y\"]"); });
-  const nf = await H(F, () => window.__recapp.items.size);
+  let nf = -1; for (let i = 0; i < 20; i++) { await sleep(400); const x = await H(F, () => window.__recapp.items.size); if (x === nf) break; nf = x; }   // 元のテープをたずね終わって、数が落ち着いてから
   FAIL.on = true; FAIL.after = 4; await F.click('[data-act="seed"]');
   check("置き場に置けなくなったら、途中で止まり、どこで止まったかを出す", await until(() => H(F, () => /途中で止まりました：置き場に置けませんでした（(?=.*blossom\.nostr\.build 500)(?=.*blossom\.band 500)(?=.*nostr\.download 500)(?=.*cdn\.nostrcheck\.me 500)(?=.*blossom\.primal\.net 500)/.test(document.getElementById("toast").textContent)), 20000), await F.textContent("#toast"));
   FAIL.on = false; await F.click('[data-act="seed"]');
@@ -337,7 +341,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await F.click('[data-act="reset"]');
     check("はじめからやり直す：1回目は確かめるだけ（送った記録は残ると書く）", /送った記録は残ります/.test(await F.textContent('[data-act="reset"]')) && await H(F, m => window.__recapp.ME === m, me0));
     await Promise.all([F.waitForNavigation(), F.click('[data-act="reset"]')]); await F.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3);
-    check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0));
+    check("はじめからやり直す：2回目で、この端末のテスト版を消して新しい人に（試しのテープの覚えも消える）", await until(() => H(F, m => window.__recapp.ME !== m && !Object.keys(localStorage).some(k => k.startsWith("recapp-test.seed")) && window.__recapp.items.size > 0, me0), 15000));
   } else check("運用版には「試しのテープ」がない", !(await A.$('[data-act="seed"]')) && !/テスト版/.test(await A.textContent("header")));
   { // 公開・非公開・自分だけ：非公開と自分だけは、ひと言も音も鍵をかけて置く。鍵はリンクの # の後ろだけ
     const P1 = await dev("P1", false), P2 = await dev("P2", false);
@@ -508,6 +512,46 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
   check("本物の中継へは0本", realSockets === 0);
   check("画面のエラーがない", errs.length === 0, errs.join(" / "));
+  // 人が増えたときのそなえ・いたずらへのそなえ
+  { const NSX = LIVEAPP ? "recapp" : "recapp-test", nowS = () => Math.floor(Date.now() / 1000);
+    // 1) 2回目に開くときは、この端末にある分より新しいもの（1時間前から）だけをたずねる
+    const S1 = await dev("S1", false, "", () => { window.HAKABA_TEST = Object.assign(window.HAKABA_TEST || {}, {syncmin: 1}); });
+    await sleep(1500); check("署名の確かめは裏側（Worker）で動いている", await H(S1, () => window.__recapp.vw()));
+    const t1 = Date.now(); await S1.reload(); await S1.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(800);
+    const sy = await H(S1, () => ({...window.__recapp.SYNC})), rq = RELAY.reqs.filter(r => r.at >= t1 && ["all", "who", "del", "lnk"].includes(r.id));
+    check("2回目に開くときは、手元より新しい分（1時間前から）だけを中継にたずねる", rq.length >= 4 && rq.filter(r => r.id === "all").every(r => r.f.since === sy[4160] - 3600) && rq.filter(r => r.id === "who").every(r => r.f.since === sy[14160] - 3600), JSON.stringify({sy, f: rq.slice(0, 4).map(r => [r.id, r.f.since])}));
+    // 2) はじめてで、新しい分しか取らなくても、元のテープは印でたずねてそろえる。古い分は「…」で取る
+    const S2 = await dev("S2", false, "", () => { window.HAKABA_TEST = Object.assign(window.HAKABA_TEST || {}, {firstn: 0, pagen: 3}); });
+    const allKM = store.filter(e => e.kind === 4160 && (e.tags || []).some(t => t[0] === "t" && t[1] === NSX) && !(e.tags || []).some(t => t[0] === "z"));
+    check("元のテープが足りなければ、印でたずねる", await until(() => RELAY.reqs.some(r => r.id === "need" && Array.isArray(r.f.ids) && r.f.ids.length > 0), 15000));
+    const miss = await until(() => H(S2, () => { const h = window.__recapp; return [...h.items.values()].every(it => !it.on || h.items.has(it.on) || !it.snd); }), 15000);
+    check("新しい分だけ取っても、たどる元のテープはそろう（声が欠けない）", miss);
+    const n0 = await H(S2, () => window.__recapp.items.size);
+    check("この端末の分を出しきったら、一覧の終わりに「…」（中継からさかのぼる）", await until(() => H(S2, () => { window.__recapp.draw(); return !!document.querySelector('#list [data-act="older"]'); }), 10000));
+    await S2.click('#list [data-act="older"]'); check("「…」で古いテープを取ってくる", await until(() => H(S2, n => window.__recapp.items.size > n, n0), 15000));
+    // 3) いたずら：未来の時刻・にせの署名・大量のにせ記録
+    const sk = Sig.newKey(), good = await Sig.signEvent({kind: 4160, created_at: nowS() + 7200, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "みらい"})}, sk);
+    const forged = {...(await Sig.signEvent({kind: 4160, created_at: nowS() - 50, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "ほんもの"})}, sk)), content: JSON.stringify({v: 6, w: "すりかえ"})};
+    const flood = []; for (let i = 0; i < 1500; i++) { const e = await Sig.signEvent({kind: 4160, created_at: nowS() - 60 - i, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "x" + i})}, sk); flood.push({...e, sig: e.sig.slice(0, 120) + "00000000"}); }
+    store.push(good, forged, ...flood);
+    const S3 = await dev("S3", false, "", () => { window.__long = 0; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long = Math.max(window.__long, e.duration); }).observe({type: "longtask", buffered: true}); } catch (e) {} });
+    const bad = new Set([good.id, forged.id, ...flood.map(e => e.id)]);
+    await sleep(3000); const slow = Math.round(await H(S3, () => window.__long));
+    check("未来の時刻の記録・すりかえた記録・にせの署名1500件は、ひとつも出さない", await H(S3, ids => ![...window.__recapp.items.keys()].some(k => ids.includes(k)), [...bad]));
+    check("にせの記録がたくさん届いても、画面は止まらない（一度に止まるのは0.2秒未満）", slow < 200, "いちばん長く止まったのは " + slow + "ms");
+    check("未来の時刻にだまされず、手元の新しさを先へずらさない", await H(S3, t => !(window.__recapp.SYNC[4160] > t), nowS() + 1));
+    for (let i = store.length - 1; i >= 0; i--) if (bad.has(store[i].id)) store.splice(i, 1);
+    // 4) 端末にたまる記録の整理：多すぎたら古い他人の分だけ手放し、たどる元のテープは残す
+    const S4 = await dev("S4", false, "", () => { window.HAKABA_TEST = Object.assign(window.HAKABA_TEST || {}, {prunen: 5, keepn: 2}); });
+    await sleep(2500); const before = await H(S4, () => window.__recapp.cached());
+    await S4.reload(); await S4.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(300);
+    const after = await H(S4, () => window.__recapp.cached()), byId = new Map(store.map(e => [e.id, e]));
+    const kmAfter = after.filter(id => (byId.get(id) || {}).kind === 4160);
+    const chainOk = kmAfter.every(id => { const e = byId.get(id); let o = {}; try { o = JSON.parse(e.content); } catch (x) {} return !o.on || o.flat || !byId.has(o.on) || after.includes(o.on); });
+    check("記録が多すぎたら、古い他人のテープを手元から手放す（鍵・名前・つながり・消しては残す）", after.length < before.length && [14160, 4162, 5].every(k => before.filter(id => (byId.get(id) || {}).kind === k).every(id => after.includes(id))), before.length + " → " + after.length);
+    check("手放しても、残したテープの元のテープは残す（声をたどれる）", chainOk);
+    for (const p of [S1, S2, S3, S4]) await p.context().close();
+  }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

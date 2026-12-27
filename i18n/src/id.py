@@ -63,6 +63,7 @@ T, P = build([
 "Dengan passkey (Face ID, sidik jari, dll.), kamu tetap dirimu yang sama di browser dan perangkat lain. Passkey tersimpan di pengelola kata sandi iPhone, Android, atau komputermu, dan tetap ada saat ganti perangkat",
 "Ikon dan namamu muncul di batang suaramu dan di daftar kaset. <b>Keduanya publik dan tetap bersama yang kamu kirim</b> (bisa diubah nanti, tapi yang lama tetap ada). Jangan pakai foto yang bisa mengenali dirimu atau orang lain, seperti wajah, rumah, atau tanda nama",
 "Tekan lalu bicara, bernyanyi, atau bermain musik",
+"Lihat lagi",
 ], ["Berhenti di $1 menit. Tekan ✓ untuk mengirim, lalu ● untuk merekam lanjutannya", "Ke kaset sebelum digabung menjadi $1", "⚠ Tidak bisa memuat $1 suara",
     "⚠ Berhenti di tengah: tidak bisa menyimpan ($1). Tekan lagi untuk melanjutkan", "Kaset yang kamu rekam ($1)", "Kaset yang direkam orang ini ($1)",
     "Menambah contoh $1 / $2", "Mengirim $1", "Membuat file audio… $1 / $2", "Profil $1"])

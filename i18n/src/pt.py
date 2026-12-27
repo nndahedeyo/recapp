@@ -63,6 +63,7 @@ T, P = build([
 "Com uma chave de acesso (Face ID, digital etc.) você é o mesmo em outros navegadores e aparelhos. As chaves de acesso ficam no gerenciador de senhas do seu iPhone, Android ou computador e continuam ao trocar de aparelho",
 "Seu ícone e nome aparecem nas suas barras de voz e na lista de fitas. <b>Eles são públicos e ficam com o que você envia</b> (dá para mudar depois, mas os anteriores ficam). Não use fotos que identifiquem você ou outros, como rostos, casas ou crachás",
 "Toque e fale, cante ou toque",
+"Ver mais",
 ], ["Cortado aos $1 min. Toque ✓ para enviar e depois ● para gravar a continuação", "Para as fitas antes de juntar em $1", "⚠ Não foi possível carregar $1 som(ns)",
     "⚠ Parou no meio: não foi possível guardar ($1). Toque de novo para continuar", "Fitas que você gravou ($1)", "Fitas que esta pessoa gravou ($1)",
     "Adicionando exemplos $1 / $2", "Enviando $1", "Criando o arquivo de áudio… $1 / $2", "Perfil de $1"])

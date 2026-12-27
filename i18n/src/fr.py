@@ -63,6 +63,7 @@ T, P = build([
 "Avec une clé d'accès (Face ID, empreinte, etc.), vous restez la même personne sur d'autres navigateurs et appareils. Les clés d'accès vont dans le gestionnaire de mots de passe de votre iPhone, Android ou ordinateur et restent quand vous changez d'appareil",
 "Votre icône et votre nom apparaissent sur vos barres de voix et dans la liste des cassettes. <b>Ils sont publics et restent avec ce que vous envoyez</b> (vous pouvez les changer, mais les anciens restent). N'utilisez pas de photo qui vous identifie, vous ou d'autres : visage, maison, badge, etc.",
 "Appuyez et parlez, chantez ou jouez",
+"Voir plus",
 ], ["Arrêté à $1 min. Appuyez sur ✓ pour envoyer, puis sur ● pour enregistrer la suite", "Vers les cassettes avant la fusion en $1", "⚠ Impossible de charger $1 son(s)",
     "⚠ Arrêté en cours : stockage impossible ($1). Appuyez encore pour continuer", "Cassettes que vous avez enregistrées ($1)", "Cassettes enregistrées par cette personne ($1)",
     "Ajout d'exemples $1 / $2", "Envoi $1", "Création du fichier audio… $1 / $2", "Profil de $1"])

@@ -2,7 +2,7 @@ T = {
 "なし": "Off", "中継": "Relays", "公開": "Public", "名前": "Name", "少し": "Some", "残す": "Keep", "続き": "Next", "聞く": "Play", "送る": "Send", "録る": "Record",
 "音量": "Volume", "響き": "Echo", "あなた": "You", "かくす": "Hide", "この前": "Before this", "ご案内": "Guide", "つなぐ": "Link", "ひと言": "Note", "ひらく": "Open", "もどる": "Back",
 "やめる": "Cancel", "テープ": "Tape", "名なし": "No name", "止める": "Stop", "非公開": "Private", "✓ 残す": "✓ Keep", "✓ 送る": "✓ Send", "たっぷり": "Lots",
-"テスト版": "Test", "押して、話す・歌う・弾く": "Press and talk, sing or play", "使う前に": "Before you start", "保存する": "Save", "聞く位置": "Play position", "自分だけ": "Only me", "✓ つなぐ": "✓ Link", "いっしょに": "Together",
+"テスト版": "Test", "もっと見る": "Show more", "押して、話す・歌う・弾く": "Press and talk, sing or play", "使う前に": "Before you start", "保存する": "Save", "聞く位置": "Play position", "自分だけ": "Only me", "✓ つなぐ": "✓ Link", "いっしょに": "Together",
 "つないだ人": "Linked by", "前のテープ": "Previous tape", "終わったら": "When done", "読み込み中": "Loading", "録りなおす": "Record again", "ここから録る": "Record from here",
 "それまでの声": "Earlier voices", "プロフィール": "Profile", "リンクを送る": "Send a link", "写真をえらぶ": "Choose a photo", "整えています": "Tidying up", "新しいテープ": "New tape",
 "✓ 残しました": "✓ Kept", "✓ 送りました": "✓ Sent", "だれが聞けるか": "Who can listen", "まだありません": "Nothing yet", "テスト版だけ：": "Test only:", "パスキーで守る": "Protect with a passkey",
