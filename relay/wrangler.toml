@@ -21,4 +21,4 @@ new_sqlite_classes = ["Relay"]
 GATE = "off"
 GATE_NEW_PER_DAY = "3"
 GATE_NEW_DAYS = "7"
-MODS = ""
+MODS = "aa60b1f20315b93486075619e9a9980f7a2b58c55de092b03da8d9f252503fdf"

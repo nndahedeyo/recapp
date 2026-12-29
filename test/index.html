@@ -253,7 +253,7 @@ const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
 const KX = 1984, KD = 34164;   // KX：通報（NIP-56）。KD：運営の一覧（d=ban：公開棚から外すテープ・人／d=pass：入口を通れる人）。運営の鍵のものだけ使う
-const MODS = T.mods || [];   // 運営の鍵（公開の番号）。空のあいだは、運営の一覧はだれのものも使わない
+const MODS = T.mods || ["aa60b1f20315b93486075619e9a9980f7a2b58c55de092b03da8d9f252503fdf"];   // nnda（運用版・tapechat.nnda.app）   // 運営の鍵（公開の番号）。空のあいだは、運営の一覧はだれのものも使わない
 const GATE = T.gate || "off";   // 入口の切りかえ："off"＝だれでも公開できる／"pass"＝運営の pass 一覧の人（と自分）の公開テープだけ出す
 const REPN = T.repn ?? 3, REPAGE = (T.repage ?? 3) * 86400;   // 通報が3人（使いはじめて3日より前からいる人）からたまったら、たたむ
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
