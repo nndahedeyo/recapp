@@ -64,6 +64,7 @@ T, P = build([
 "Ikon dan namamu muncul di batang suaramu dan di daftar kaset. <b>Keduanya publik dan tetap bersama yang kamu kirim</b> (bisa diubah nanti, tapi yang lama tetap ada). Jangan pakai foto yang bisa mengenali dirimu atau orang lain, seperti wajah, rumah, atau tanda nama",
 "Tekan lalu bicara, bernyanyi, atau bermain musik",
 "Lihat lagi",
+"Laporkan", "Ketuk lagi untuk melaporkan (kaset ini akan disembunyikan)", "✓ Dilaporkan dan disembunyikan", "✓ Sudah dilaporkan (tersembunyi di perangkat ini)", "Sembunyikan kaset orang ini", "✓ Kaset orang ini disembunyikan (hanya perangkat ini)", "✓ Tidak lagi disembunyikan", "Pengelola menurunkan kaset ini dari rak publik", "Kaset ini belum ada di rak publik", 
 ], ["Berhenti di $1 menit. Tekan ✓ untuk mengirim, lalu ● untuk merekam lanjutannya", "Ke kaset sebelum digabung menjadi $1", "⚠ Tidak bisa memuat $1 suara",
     "⚠ Berhenti di tengah: tidak bisa menyimpan ($1). Tekan lagi untuk melanjutkan", "Kaset yang kamu rekam ($1)", "Kaset yang direkam orang ini ($1)",
     "Menambah contoh $1 / $2", "Mengirim $1", "Membuat file audio… $1 / $2", "Profil $1"])

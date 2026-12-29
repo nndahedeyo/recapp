@@ -13,3 +13,12 @@ class_name = "Relay"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Relay"]
+
+# 入口と運営の切りかえ（書きかえて relay.yml を動かせば、すぐ切りかわる）
+# GATE："off"＝だれでも公開できる（いま）／"new"＝できたばかりの鍵（GATE_NEW_DAYS 日まで）は1日 GATE_NEW_PER_DAY 本まで／"pass"＝運営の pass 一覧の人だけ公開できる（有料版・モニター）
+# MODS：運営の鍵（公開の番号、カンマ区切り）。空のあいだは、運営の一覧（外す・pass）は使わない
+[vars]
+GATE = "off"
+GATE_NEW_PER_DAY = "3"
+GATE_NEW_DAYS = "7"
+MODS = ""

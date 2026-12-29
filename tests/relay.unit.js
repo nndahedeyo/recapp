@@ -62,5 +62,33 @@ const log = []; const check = (l, c) => { if (!c) process.exitCode = 1; log.push
   const z = await mk(ska, {tags: [["t", "recapp"], ["z", "room1"]], content: "sealed"}); await send(A, ["EVENT", z]);
   const C = port(); await R.handle(sql, JSON.stringify(["REQ", "r", {"#z": ["room1"], limit: 10}]), C, () => [A, B, C], now);
   check("部屋の印（z）でたずねると、その部屋の記録だけ", C.got.filter(m => m[0] === "EVENT").length === 1 && C.got[0][2].id === z.id);
+  // 入口と運営（はじめは "off"：今までどおり）
+  const skm = Sig.newKey(), skn = Sig.newKey(), pkm = Sig.getPublicKey ? Sig.getPublicKey(skm) : (await Sig.signEvent({kind: 1, created_at: now, tags: [], content: ""}, skm)).pubkey;
+  const pkb = (await mk(skb)).pubkey, pkn = (await mk(skn)).pubkey;
+  const sendc = (p, m, c) => R.handle(sql, JSON.stringify(m), p, all, now, c);
+  const tg = {tags: [["t", "recapp"]]};
+  const rp = await mk(skb, {kind: 1984, content: "", tags: [["t", "recapp"], ["e", t2.id, "other"], ["p", (await mk(ska)).pubkey]]}); await send(B, ["EVENT", rp]);
+  check("通報（1984）をしまう", has(rp.id));
+  const fake = await mk(skb, {kind: 34164, tags: [["t", "recapp"], ["d", "ban"], ["e", t2.id]]}); await sendc(B, ["EVENT", fake], {mods: [pkm]});
+  check("運営の一覧は、運営の鍵のものしかしまわない", !has(fake.id) && /operator only/.test(last(B)[3]));
+  const ban = await mk(skm, {kind: 34164, tags: [["t", "recapp"], ["d", "ban"], ["e", t2.id], ["p", pkn]]}); await sendc(A, ["EVENT", ban], {mods: [pkm]});
+  const D = port(); await R.handle(sql, JSON.stringify(["REQ", "q", {ids: [t2.id], limit: 5}]), D, () => [A, B, D], now, {mods: [pkm]});
+  check("運営が外したテープは、たずねられても返さない", has(ban.id) && D.got.filter(m => m[0] === "EVENT").length === 0);
+  await sendc(A, ["EVENT", await mk(skn, {content: "{\"n\":1}"})], {mods: [pkm]});
+  check("運営が外した人の記録は、しまわない", last(A)[2] === false && /removed by operator/.test(last(A)[3]));
+  const unban = await mk(skm, {kind: 34164, created_at: now - 1, tags: [["t", "recapp"], ["d", "ban"]]}); await sendc(A, ["EVENT", unban], {mods: [pkm]});
+  const D2 = port(); await R.handle(sql, JSON.stringify(["REQ", "q", {ids: [t2.id], limit: 5}]), D2, () => [A, B, D2], now, {mods: [pkm]});
+  check("一覧から外せば、また返す（消してはいない）", D2.got.filter(m => m[0] === "EVENT").length === 1 && !has(ban.id));
+  const skx = Sig.newKey(); let ok = 0; for (let i = 0; i < 4; i++) { await sendc(A, ["EVENT", await mk(skx, {content: `{"g":${i}}`})], {mods: [pkm], gate: "new", newPerDay: 3, newDays: 7}); ok += last(A)[2] === true ? 1 : 0; }
+  check("入口 new：できたばかりの鍵は、1日3本まで公開できる（4本目はことわる）", ok === 3 && /new keys/.test(last(A)[3]));
+  await sendc(A, ["EVENT", await mk(skx, {content: "{\"room\":1}", tags: [["t", "recapp"], ["z", "room2"]]})], {mods: [pkm], gate: "new"});
+  check("入口 new：部屋（非公開）のテープは数えない", last(A)[2] === true);
+  const sky = Sig.newKey(); await sendc(A, ["EVENT", await mk(sky, {content: "{\"p\":0}"})], {mods: [pkm], gate: "pass"});
+  check("入口 pass：pass 一覧にない人は公開できない", last(A)[2] === false && /needs a pass/.test(last(A)[3]));
+  const pky = (await mk(sky)).pubkey, pass = await mk(skm, {kind: 34164, tags: [["t", "recapp"], ["d", "pass"], ["p", pky]]}); await sendc(A, ["EVENT", pass], {mods: [pkm], gate: "pass"});
+  await sendc(A, ["EVENT", await mk(sky, {content: "{\"p\":1}"})], {mods: [pkm], gate: "pass"});
+  check("入口 pass：運営が pass 一覧に足すと、公開できる", last(A)[2] === true);
+  await sendc(A, ["EVENT", await mk(Sig.newKey(), {content: "{\"off\":1}"})], {});
+  check("入口 off（はじめ）：だれでも今までどおり公開できる", last(A)[2] === true);
   console.log(log.join("\n")); console.log(process.exitCode ? "NG あり" : "すべて OK");
 })();

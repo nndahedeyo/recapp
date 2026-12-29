@@ -252,6 +252,10 @@ if (LANG !== "ja") { document.documentElement.lang = LANG; if (LANG === "ar") do
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
+const KX = 1984, KD = 34164;   // KX：通報（NIP-56）。KD：運営の一覧（d=ban：公開棚から外すテープ・人／d=pass：入口を通れる人）。運営の鍵のものだけ使う
+const MODS = T.mods || [];   // 運営の鍵（公開の番号）。空のあいだは、運営の一覧はだれのものも使わない
+const GATE = T.gate || "off";   // 入口の切りかえ："off"＝だれでも公開できる／"pass"＝運営の pass 一覧の人（と自分）の公開テープだけ出す
+const REPN = T.repn ?? 3, REPAGE = (T.repage ?? 3) * 86400;   // 通報が3人（使いはじめて3日より前からいる人）からたまったら、たたむ
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const VERIFY_URL = "verify.js";   // 署名を裏側で確かめる（同じ場所の verify.js）
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];   // 中継（同時に全部へ送る）。専用の中継（relay/）を置いたら、ここに足すだけでよい
@@ -298,6 +302,7 @@ const P = {
   up: '<svg viewBox="0 0 24 24"><path d="M12 4.5 4.5 12l1.8 1.8 4.4-4.4V20h2.6V9.4l4.4 4.4 1.8-1.8z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13A4.7 4.7 0 0 1 11 6.4l1 1 1-1a4.7 4.7 0 0 1 6.7 6.6z"/></svg>',
   retake: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-2.6A5.4 5.4 0 1 1 12 6.6V10l5-4.7L12 1z"/></svg>',
+  flag: '<svg viewBox="0 0 24 24"><path d="M5 2.5h2.2v19H5zM8.4 3.5H19l-2.6 4.6L19 12.7H8.4z"/></svg>',
   hide: '<svg viewBox="0 0 24 24"><path d="M12 6c4.6 0 8.3 3 9.8 6-1.5 3-5.2 6-9.8 6s-8.3-3-9.8-6C3.7 9 7.4 6 12 6zm0 2.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/><path d="M4 3l17 17-1.6 1.6-17-17z"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0h-2a4.5 4.5 0 0 1-9 0zM11 18h2v3.5h-2z"/></svg>',
   pic: '<svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zm2 2v10h14V7zm2.5 8 3-4 2.3 2.8L15 11l3 4z"/></svg>',
@@ -321,7 +326,16 @@ const P = {
 const LS = {get(k, d) { try { const v = localStorage.getItem(NS + "." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(NS + "." + k, JSON.stringify(v)); } catch (e) {} }};
 let SK = LS.get("sk", null); if (!SK || !HEX.test(SK)) { SK = Sig.newKey(); LS.set("sk", SK); }   // この端末だけの、名前のないかぎ
 const ME = Sig.hex(Sig.pubkey(Sig.unhex(SK)));
-const S = {hide: LS.get("hide", {}), seen: LS.get("seen", 0), out: LS.get("out", [])};
+const S = {hide: LS.get("hide", {}), seen: LS.get("seen", 0), out: LS.get("out", []), hidep: LS.get("hidep", {}), rep: LS.get("rep", {})};   // hidep：かくした人・rep：通報したテープ（どちらもこの端末だけ）
+const REP = new Map(), FIRST = new Map(), MODL = new Map();   // REP：テープ→通報した人／FIRST：その人のいちばん古い記録の時刻／MODL：運営の一覧（"鍵:ban" など → {at, e, p}）
+const isMod = () => MODS.includes(ME);
+function modSet(d, k) { const out = new Set(); for (const [key, v] of MODL) if (key.endsWith(":" + d)) for (const x of v[k]) out.add(x); return out; }
+let BAN = {e: new Set(), p: new Set()}, PASS = new Set();
+function repCount(id) { const s = REP.get(id); if (!s) return 0; const lim = now() - REPAGE; let n = 0; for (const pk of s) if ((FIRST.get(pk) ?? Infinity) <= lim || PASS.has(pk)) n++; return n; }
+const banned = it => BAN.e.has(it.id) || BAN.p.has(it.pk);
+const gated = it => GATE === "pass" && !it.room && it.pk !== ME && !PASS.has(it.pk) && !MODS.includes(it.pk);
+const shown = it => !!it && (isMod() || !(banned(it) || gated(it)));   // 運営が外したもの・入口を通っていないものは出さない（運営には見える）
+const folded = it => !!(S.hide[it.id] || S.hidep[it.pk] || S.rep[it.id] || (!it.room && repCount(it.id) >= REPN));   // かくした・その人をかくした・通報した・通報がたまった：うすくたたむ
 // ---------- 範囲：公開・非公開・自分だけ ----------
 // 非公開と自分だけは、テープの中身（ひと言・どの声か）も音も、この端末の中で鍵（AES-GCM）をかけてから置く。中継と置き場に届くのは、鍵のかかったものだけ
 // 鍵は共有リンクの「#」より後ろに入れる（# の後ろは、ページを開いてもどこにも送られない）。自分だけの鍵は、自分のかぎから作る（パスキーで戻せば、ほかの端末でも開ける）
@@ -426,7 +440,7 @@ function verifyEv(ev) {
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5 && ev.kind !== KX && ev.kind !== KD) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await verifyEv(ev))) return false;   // 署名と合わない記録は使わない
@@ -436,6 +450,19 @@ async function take(ev, mine) {
     keep(ev); if (n) { iver++; dirty = true; if (CUR && !items.has(CUR.id)) close(); later(); } return true;
   }
   if (DEL.get(ev.id) === ev.pubkey) return false;
+  if (ev.kind === KX) {   // 通報：だれが・どのテープを（1つの通報で1本だけ）
+    seen.add(ev.id); const e = (ev.tags || []).find(t => t[0] === "e" && HEX.test(String(t[1]))); if (!e) return false;
+    if (!REP.has(e[1])) REP.set(e[1], new Set()); if (REP.get(e[1]).has(ev.pubkey)) return false; REP.get(e[1]).add(ev.pubkey); keep(ev); dirty = true; return true;
+  }
+  if (ev.kind === KD) {   // 運営の一覧：運営の鍵の、いちばん新しいものだけ
+    const d = ((ev.tags || []).find(t => t[0] === "d") || [])[1]; if (!MODS.includes(ev.pubkey) || (d !== "ban" && d !== "pass")) return false;
+    seen.add(ev.id); const key = ev.pubkey + ":" + d, old = MODL.get(key); if (old && old.at >= ev.created_at) return false;
+    const pick = k => new Set((ev.tags || []).filter(t => t[0] === k && HEX.test(String(t[1]))).slice(0, 20000).map(t => t[1]));
+    MODL.set(key, {at: ev.created_at, id: ev.id, e: pick("e"), p: pick("p")}); if (old) unkeep(old.id); keep(ev);
+    BAN = {e: modSet("ban", "e"), p: modSet("ban", "p")}; PASS = modSet("pass", "p");
+    iver++; dirty = true; if (CUR && !shown(CUR)) close(); later(); return true;
+  }
+  if ((ev.kind === KM || ev.kind === KP) && !(FIRST.get(ev.pubkey) <= ev.created_at)) FIRST.set(ev.pubkey, ev.created_at);
   const zt = (ev.tags || []).find(t => t[0] === "z"), rid = zt ? String(zt[1] || "") : "";
   if (zt && (!/^[0-9a-f]{32}$/.test(rid) || ev.kind === KP)) return false;
   if ((ev.kind === KR || ev.kind === KK) && !rid) return false;
@@ -515,13 +542,13 @@ function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).joi
 let dirty = true, Q = "", LIMIT = 300, WANT = "";
 function rowHTML(it, act = "") {
   const ls = audioOf(it), k = kidsOf(it.id).length, pks = peopleOf(ls), t = titleOf(it);
-  return `<button class="row${S.hide[it.id] ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${nextOf(it.id).length || prevOf(it.id).length ? `<i class="lch" aria-label="ほかのテープとつながっている">${P.chain}</i>` : ""}${it.room ? `<i class="lck" aria-label="${SCOPES[scopeOf(it)]}">${P.lock}</i>` : ""}</span>
+  return `<button class="row${folded(it) ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${nextOf(it.id).length || prevOf(it.id).length ? `<i class="lch" aria-label="ほかのテープとつながっている">${P.chain}</i>` : ""}${it.room ? `<i class="lck" aria-label="${SCOPES[scopeOf(it)]}">${P.lock}</i>` : ""}</span>
     <span style="min-width:0"><div class="w1">${t ? esc(t) : `<span class="nt">名前のないテープ</span>`}</div><div class="m"><span class="who">${namesOf(pks)}</span></div><div class="m"><span>${timeOf(it.at)}</span><span>${secOf(endOf(ls))}</span>${k ? `<span aria-label="ここから生まれたテープ">↳ ${k}</span>` : ""}</div></span></button>`;
 }
 const leaves = () => (index(), [...items.values()].filter(it => !kidsOf(it.id).length).sort((a, b) => b.at - a.at));   // いちばん新しいテープだけ（前のテープは、新しいテープの中に入っている）
 function draw() {
   if (!dirty) return; dirty = false; index(); drawMe();
-  const list = leaves(), n = list.length;
+  const list = leaves().filter(shown), n = list.length;
   $("list").innerHTML = n ? list.slice(0, LIMIT).map(it => rowHTML(it)).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : OLD.done ? "" : `<button class="more" data-act="older" aria-label="もっと見る"${OLD.busy ? " disabled" : ""}>…</button>`)
     : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいテープ">${P.rec.replace("<svg", '<svg style="width:40px;height:40px;fill:#fff"')}</button><span>押して、話す・歌う・弾く</span><span style="font-size:12.5px">${tf("だれかのテープを開いて ● を押すと、<br>その声を流しながら録れます。<br>途中で押せば、いっしょに。最後のあとなら、続きに。")}</span></div>`;
   $("list").style.border = n ? "" : "0"; $("list").style.background = n ? "" : "none";
@@ -846,7 +873,21 @@ async function unstore(refs) {   // 置き場に、自分の置いた音を消�
   const auth = "Nostr " + b64(JSON.stringify(await Sig.signEvent({kind: 24242, content: "recapp から消す", tags: [["t", "delete"], ...xs.map(r => ["x", r.x]), ["expiration", String(now() + 900)], ...hosts.map(h => ["server", new URL(h).host])]}, SK)));
   let n = 0; await Promise.all(xs.flatMap(r => r.m.map(h => fetch(`${h}/${r.x}`, {method: "DELETE", headers: {Authorization: auth}}).then(q => { if (q.ok) n++; }, () => {})))); return n;
 }
-let DELARM = "", DELT = 0;
+let DELARM = "", DELT = 0, FLAGARM = "", FLAGT = 0;
+async function flagTape(id) {   // 通報：二度押しで、中継に通報を出し（テープと人の番号だけ）、この端末ではかくす。運営は、公開棚から外す・もどす
+  const it = items.get(id); if (!it || it.pk === ME || it.room) return;
+  if (isMod()) { await modToggle("ban", "e", id); toast(banned(it) ? "✓ 公開棚から外しました" : "✓ 公開棚にもどしました"); return openView(id); }
+  if (S.rep[id]) return toast("✓ 通報ずみです（この端末ではかくしています）");
+  const btn = () => document.querySelector('[data-act="flag"]');
+  if (FLAGARM !== id) { FLAGARM = id; clearTimeout(FLAGT); FLAGT = setTimeout(() => { FLAGARM = ""; const b = btn(); if (b) b.classList.remove("on"); }, 5000); const b = btn(); if (b) b.classList.add("on"); return toast("もう一度押すと、通報します（このテープはかくれます）"); }
+  FLAGARM = ""; S.rep[id] = 1; LS.set("rep", S.rep); await put(SK, KX, "", [["e", id, "other"], ["p", it.pk]]);
+  dirty = true; draw(); toast("✓ 通報して、かくしました"); openView(id);
+}
+async function modToggle(d, k, x) {   // 運営の一覧に足す・外す（いちばん新しい一覧を差しかえる）
+  if (!isMod()) return; const o = MODL.get(ME + ":" + d) || {e: new Set(), p: new Set()}, e = new Set(o.e), p = new Set(o.p), s = k === "e" ? e : p;
+  if (s.has(x)) s.delete(x); else s.add(x);
+  await put(SK, KD, "", [["d", d], ...[...e].map(v => ["e", v]), ...[...p].map(v => ["p", v])], Math.max(now(), (o.at || 0) + 1));
+}
 async function delTape(id) {   // 🗑 消す（自分のテープだけ）：中継に消すように頼み（NIP-09）、置き場に音を消すように頼み、画面から外す
   const it = items.get(id); if (!it || it.pk !== ME) return;
   if (DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度 🗑 を押すと、このテープを消します"); }
@@ -935,12 +976,12 @@ const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.
 const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep));
 function openView(id) {
   $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
-  const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = ""; SHP = null;
+  const it = id ? items.get(id) : null; if (id && !it) return; if (it && !shown(it)) return toast(banned(it) ? "このテープは、運営が公開棚から外しました" : "このテープは、まだ公開棚に出ていません"); stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = ""; SHP = null;
   const sh = $("sheet"); sh.dataset.view = id || ""; sh.hidden = false;
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
-  const p = it && parentOf(it), kids = it ? kidsOf(it.id) : [], t = it ? titleOf(it) : "";
+  const p = it && parentOf(it), t = it ? titleOf(it) : ""; let kids = it ? kidsOf(it.id) : [];
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="テープ">
-    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${ib("share", "share", it ? "共有・保存・ファイル" : "ファイルから入れる", `aria-expanded="${!!SHP}"`)}${it ? (it.pk === ME ? ib("del", "trash", "消す（自分のテープ）") : "") + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
+    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${ib("share", "share", it ? "共有・保存・ファイル" : "ファイルから入れる", `aria-expanded="${!!SHP}"`)}${it ? (it.pk === ME ? ib("del", "trash", "消す（自分のテープ）") : it.room ? "" : isMod() ? ib("flag", "flag", "公開棚から外す（運営）", `aria-pressed="${banned(it)}"`, banned(it) ? "on" : "") : ib("flag", "flag", "通報する", `aria-pressed="${!!S.rep[it.id]}"`, S.rep[it.id] ? "on" : "")) + ib("hide", "hide", "かくす", `aria-pressed="${!!S.hide[it.id]}"`, S.hide[it.id] ? "on" : "") : ""}</div>
     <div class="shp" id="shp" role="menu" aria-label="共有・ファイル" hidden></div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
@@ -951,7 +992,7 @@ function openView(id) {
     <div class="tp" id="tp"></div>
     <div id="pick"></div>
     <div id="links"></div>
-    ${kids.length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
+    ${(kids = kids.filter(shown)).length ? `<div class="kids" aria-label="ここから生まれたテープ"><span class="arw">↳</span>${kids.slice(-60).reverse().map(k => `<button class="kid" data-open="${k.id}" aria-label="ひらく">${lanesSVG(audioOf(k), 72, 28)}</button>`).join("")}</div>` : ""}
   </div>`;
   drawTape(); drawRec();
   if (it) { const go = () => { if (CUR !== it) return; for (const a of pieces(curLs().slice(-24)).filter(l => !l.pl || l.o < WIN)) bufOf(a.snd).catch(() => {}); }; (window.requestIdleCallback || (f => setTimeout(f, 200)))(go); }   // 開いたら、声を先に取ってほどいておく（▶ がすぐ鳴る）
@@ -1042,7 +1083,7 @@ function drawLinks() {   // つながっているテープ：この前・この�
 function drawPick() {   // つなぐテープを選ぶ（このテープと、その元のテープはのぞく）
   const el = $("pick"); if (!el) return; if (!PICK || hasDraft() || recState) { el.innerHTML = ""; return; }
   const up = new Set(); for (let x = CUR, n = 0; x && n < 5000; x = parentOf(x), n++) up.add(x.id); for (const l of nextOf(CUR.id)) up.add(l.b);
-  const list = leaves().filter(it => !up.has(it.id) && !S.hide[it.id] && it.room === CUR.room).slice(0, 200);   // 同じ範囲のテープだけ
+  const list = leaves().filter(it => !up.has(it.id) && !folded(it) && shown(it) && it.room === CUR.room).slice(0, 200);   // 同じ範囲のテープだけ
   el.innerHTML = list.length ? `<h3 class="pkh">${P.chain}このテープのあとにつづくテープ</h3><div class="list pk">${list.map(it => rowHTML(it, "joinpick")).join("")}</div>` : `<p class="hint">つなぐテープが、まだありません</p>`; el.scrollIntoView({block: "nearest", behavior: "smooth"});
 }
 let LOADING = 0;   // ▶ を押してから鳴りはじめるまで（そのあいだも ■ で止められる）
@@ -1133,10 +1174,10 @@ function openWho(pk, src = "") {
   stopAll(); if (recState) return; const mine = pk === ME, w = WHO.get(pk) || {}, back = CUR ? CUR.id : "";
   const sh = $("sheet"); sh.dataset.view = ""; sh.hidden = false; CUR = null; draft = null; PIC = null;
   const all = [...items.values()].filter(it => it.pk === pk).sort((a, b) => b.at - a.at), top = src && items.get(src) && items.get(src).pk === pk ? items.get(src) : null;
-  const list = all.filter(it => it !== top).slice(0, 300), kb = LS.get("kbak", null);
+  const list = all.filter(it => it !== top && shown(it)).slice(0, 300), kb = LS.get("kbak", null);
   sh.dataset.back = back;
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "プロフィール"}">
-    <div class="bar">${ib("close", "back", "もどる")}</div>
+    <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span>${mine ? "" : (isMod() ? ib("banp", "flag", "この人を公開棚から外す（運営）", `data-pk="${pk}" aria-pressed="${BAN.p.has(pk)}"`, BAN.p.has(pk) ? "on" : "") : "") + ib("hidep", "hide", "この人のテープをかくす", `data-pk="${pk}" aria-pressed="${!!S.hidep[pk]}"`, S.hidep[pk] ? "on" : "")}</div>
     ${mine ? `<div class="mef">
       <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
       <input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}" autocomplete="off">
@@ -1148,6 +1189,8 @@ function openWho(pk, src = "") {
       <button class="btn" data-act="pkrestore">パスキーで戻る（前に使っていたあなたに）</button>
       <p class="hint" style="font-size:12px">戻ると、このブラウザはパスキーのあなたになります。このブラウザで送った記録は、いまの名前のまま残ります</p></div>`
     : `<h2 class="tt">${face(pk, "fc big").replace("<i ", `<i data-pk="${pk}" `)}${esc(nameOf(pk) || "名なし")}</h2>`}
+    ${mine && /(?:^\?|&)mod(?:[=&]|$)/.test(location.search) ? `<p class="hint" style="word-break:break-all">公開の番号（運営の鍵にするとき）：<b>${pk}</b></p>` : ""}
+    ${mine && isMod() ? (r => `<h3>通報のあるテープ（${r.length}）</h3><div class="list">${r.length ? r.map(it => rowHTML(it)).join("") : `<p class="hint">ありません</p>`}</div>`)([...REP.keys()].map(id => items.get(id)).filter(it => it && !it.room).sort((a, b) => (REP.get(b.id).size - REP.get(a.id).size) || b.at - a.at).slice(0, 100)) : ""}
     ${top ? `<h3>この声が録られたテープ</h3><div class="list srcrow">${rowHTML(top)}</div>` : ""}
     <h3>${mine ? "あなたが録ったテープ" : "この人が録ったテープ"}（${all.length}）</h3>
     <div class="list">${list.length ? list.map(it => rowHTML(it)).join("") : `<p class="hint">${top ? "ほかにはありません" : "まだありません"}</p>`}</div>
@@ -1232,7 +1275,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000, ...since(KL)}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -1353,6 +1396,9 @@ document.addEventListener("click", async e => {
     if (a === "shsend" && navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: f.name}); } catch (e) {} }
     else { const u = URL.createObjectURL(f), l = document.createElement("a"); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); if (a === "shsend") toast("送る画面が使えないので、保存しました"); } }
   else if (a === "del") { if (CUR) await delTape(CUR.id); }
+  else if (a === "flag") { if (CUR) await flagTape(CUR.id); }
+  else if (a === "hidep") { const pk = b.dataset.pk; if (!HEX.test(String(pk)) || pk === ME) return; if (S.hidep[pk]) delete S.hidep[pk]; else S.hidep[pk] = 1; LS.set("hidep", S.hidep); dirty = true; draw(); toast(S.hidep[pk] ? "✓ この人のテープをかくしました（この端末だけ）" : "✓ かくすのをやめました"); openWho(pk); }
+  else if (a === "banp") { const pk = b.dataset.pk; if (isMod() && HEX.test(String(pk)) && pk !== ME) { await modToggle("ban", "p", pk); openWho(pk); } }
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
   else if (a === "more") { LIMIT += 300; dirty = true; draw(); }
   else if (a === "older") { older(); dirty = true; draw(); }
@@ -1410,7 +1456,7 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
+window.__recapp = {REP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
 </script>
 </body>
 </html>

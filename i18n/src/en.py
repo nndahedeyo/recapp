@@ -60,6 +60,15 @@ T = {
 "<b>公開</b>：だれでも<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ（非公開・自分だけは、この端末で鍵をかけてから置きます）": "<b>Public</b>: anyone<br><b>Private</b>: only people with the link<br><b>Only me</b>: only you (private and only-me tapes are locked on this device before storing)",
 "パスキー（Face ID・指紋など）で守ると、ほかのブラウザ・機種でも同じあなたで使えます。パスキーは iPhone・Android・パソコンのパスワード管理に入り、機種を変えても残ります": "Protect yourself with a passkey (Face ID, fingerprint, etc.) to be the same you on other browsers and devices. Passkeys live in the password manager of your iPhone, Android or computer, and stay when you change devices",
 "アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください": "Your icon and name appear on your voice bars and in the tape list. <b>They are public and stay with what you send</b> (you can change them later, but earlier ones remain). Don't use photos that identify you or others, such as faces, homes or name tags",
+"通報する": "Report",
+"もう一度押すと、通報します（このテープはかくれます）": "Tap again to report (this tape will be hidden)",
+"✓ 通報して、かくしました": "✓ Reported and hidden",
+"✓ 通報ずみです（この端末ではかくしています）": "✓ Already reported (hidden on this device)",
+"この人のテープをかくす": "Hide this person's tapes",
+"✓ この人のテープをかくしました（この端末だけ）": "✓ Hid this person's tapes (this device only)",
+"✓ かくすのをやめました": "✓ No longer hidden",
+"このテープは、運営が公開棚から外しました": "This tape was removed from the public shelf by the operator",
+"このテープは、まだ公開棚に出ていません": "This tape is not on the public shelf yet"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

@@ -64,6 +64,7 @@ T, P = build([
 "Votre icône et votre nom apparaissent sur vos barres de voix et dans la liste des cassettes. <b>Ils sont publics et restent avec ce que vous envoyez</b> (vous pouvez les changer, mais les anciens restent). N'utilisez pas de photo qui vous identifie, vous ou d'autres : visage, maison, badge, etc.",
 "Appuyez et parlez, chantez ou jouez",
 "Voir plus",
+"Signaler", "Appuyez encore pour signaler (cette cassette sera masquée)", "✓ Signalée et masquée", "✓ Déjà signalée (masquée sur cet appareil)", "Masquer les cassettes de cette personne", "✓ Cassettes de cette personne masquées (cet appareil seulement)", "✓ N'est plus masquée", "L'équipe a retiré cette cassette de l'étagère publique", "Cette cassette n'est pas encore sur l'étagère publique", 
 ], ["Arrêté à $1 min. Appuyez sur ✓ pour envoyer, puis sur ● pour enregistrer la suite", "Vers les cassettes avant la fusion en $1", "⚠ Impossible de charger $1 son(s)",
     "⚠ Arrêté en cours : stockage impossible ($1). Appuyez encore pour continuer", "Cassettes que vous avez enregistrées ($1)", "Cassettes enregistrées par cette personne ($1)",
     "Ajout d'exemples $1 / $2", "Envoi $1", "Création du fichier audio… $1 / $2", "Profil de $1"])

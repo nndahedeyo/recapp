@@ -552,6 +552,59 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("手放しても、残したテープの元のテープは残す（声をたどれる）", chainOk);
     for (const p of [S1, S2, S3, S4]) await p.context().close();
   }
+  // 荒らし・見回り：通報（二度押し・この端末ではかくす・通報がたまるとたたむ）・この人をかくす（手元だけ）・運営が外す・入口
+  { const Apk = await H(A, () => window.__recapp.ME), Bpk = await H(B, () => window.__recapp.ME);
+    const cfg = o => `window.HAKABA_TEST = Object.assign(window.HAKABA_TEST || {}, ${JSON.stringify(o)});`;
+    const isHid = (p, id) => H(p, id => { window.__recapp.draw(); const r = document.querySelector(`#list [data-open="${id}"]`); return r ? r.classList.contains("hid") : null; }, id);
+    const inList = (p, id) => H(p, id => { window.__recapp.draw(); return !!document.querySelector(`#list [data-open="${id}"]`); }, id);
+    const kx = () => store.filter(e => e.kind === 1984);
+    await H(B, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); while (await B.isVisible("#sheet")) await B.click('[data-act="close"]'); await B.click('[data-act="new"]'); await recFor(B, 1200); const tB = await send(B);
+    const F = await dev("F", false, "", cfg({repn: 2, repage: 0})), Fpk = await H(F, () => window.__recapp.ME);
+    const G = await dev("G", false, "", cfg({repn: 2, repage: 0, mods: [Apk]}));
+    await until(() => H(F, id => window.__recapp.items.has(id), v1)); await row(F, v1);
+    check("通報：ほかの人の公開のテープには、上の帯に通報（旗）がある", await H(F, () => !!document.querySelector('#sheet .bar [data-act="flag"][aria-label="通報する"]')));
+    const k0 = kx().length; await F.click('[data-act="flag"]'); await sleep(400); if (process.env.MODSHOT) await F.screenshot({path: "/tmp/md_flag.png"});
+    check("通報：1回押しただけでは出さない（もう一度押すと、と知らせる）", kx().length === k0 && /もう一度押すと、通報します/.test(await H(F, () => document.body.innerText)));
+    await F.click('[data-act="flag"]'); await until(() => kx().length === k0 + 1);
+    const r1 = kx().find(e => e.pubkey === Fpk);
+    check("通報：もう一度押すと、中継に通報を出す（中身はテープと人の番号だけ）", !!r1 && r1.content === "" && JSON.stringify(r1.tags.map(t => t[0]).sort()) === JSON.stringify(["e", "p", "t"]) && r1.tags.some(t => t[0] === "e" && t[1] === v1) && r1.tags.some(t => t[0] === "p" && t[1] === Apk), JSON.stringify(r1 && r1.tags));
+    check("通報：通報したテープは、この端末の一覧でうすくたたむ", await isHid(F, v1) === true);
+    await until(() => H(G, id => window.__recapp.items.has(id) && (window.__recapp.REP.get(id) || new Set()).size >= 1, v1));
+    check("通報：記録のない、できたばかりの鍵の通報は数えない（ほかの人の一覧はそのまま）", await isHid(G, v1) === false);
+    await until(() => H(B, id => window.__recapp.items.has(id), v1)); await row(B, v1); await B.click('[data-act="flag"]'); await B.click('[data-act="flag"]');
+    await until(() => H(G, id => (window.__recapp.REP.get(id) || new Set()).size >= 2, v1));
+    check("通報：1人分（記録のある人）だけでは、まだたたまない", await isHid(G, v1) === false);
+    await H(F, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); while (await F.isVisible("#sheet")) await F.click('[data-act="close"]'); await F.click('[data-act="new"]'); await recFor(F, 1200); await send(F);
+    await until(() => H(G, pk => [...window.__recapp.items.values()].some(i => i.pk === pk), Fpk));
+    check("通報：記録のある人2人からたまると、ほかの人の一覧でもうすくたたむ（押せば聞ける）", await until(() => isHid(G, v1)));
+    // この人をかくす（手元だけ）
+    const nF = store.filter(e => e.pubkey === Fpk).length;
+    while (await F.isVisible("#sheet")) await F.click('[data-act="close"]'); await F.evaluate(pk => { document.body.insertAdjacentHTML("beforeend", `<button id="__w" data-act="who" data-pk="${pk}"></button>`); document.getElementById("__w").click(); document.getElementById("__w").remove(); }, Bpk);
+    check("この人をかくす：その人のプロフィールの上の帯に、かくす（目）がある", await H(F, () => !!document.querySelector('#sheet .bar [data-act="hidep"][aria-label="この人のテープをかくす"]')));
+    await F.click('[data-act="hidep"]'); await sleep(300); if (process.env.MODSHOT) await F.screenshot({path: "/tmp/md_who.png"});
+    await until(() => H(F, id => window.__recapp.items.has(id), tB)); const bt = [tB];
+    while (await F.isVisible("#sheet")) await F.click('[data-act="close"]');
+    const hb = await H(F, ids => { window.__recapp.draw(); return ids.map(id => document.querySelector(`#list [data-open="${id}"]`)).filter(Boolean).map(r => r.classList.contains("hid")); }, bt);
+    if (process.env.MODSHOT) await F.screenshot({path: "/tmp/md_list.png"});
+    check("この人をかくす：その人のテープは、一覧でうすくたたむ", hb.length > 0 && hb.every(Boolean), JSON.stringify(hb));
+    check("この人をかくす：外には何も送らない", store.filter(e => e.pubkey === Fpk).length === nF);
+    // 運営が外す（運営の鍵＝A）
+    const M = await dev("M", false, "", `try { localStorage.setItem("recapp-test.sk", ${JSON.stringify(JSON.stringify(A_SK))}); } catch (e) {} ` + cfg({mods: [Apk]}));
+    await until(() => H(M, id => window.__recapp.items.has(id), tB));
+    await until(() => inList(G, tB));
+    await row(M, tB); check("運営：運営の鍵では、旗が「公開棚から外す」になる", await H(M, () => !!document.querySelector('[data-act="flag"][aria-label="公開棚から外す（運営）"]')));
+    await M.click('[data-act="flag"]'); await until(() => store.some(e => e.kind === 34164 && e.pubkey === Apk));
+    check("運営：外したテープは、ほかの人の一覧から消え、開こうとしても開かない", await until(() => H(G, id => !window.__recapp.shown(id), tB)) && !(await inList(G, tB)) && await (async () => { await H(G, id => location.hash = id, tB); await sleep(600); return await view(G) !== tB; })());
+    check("運営：運営の鍵の端末には見えている（もどせる）", await inList(M, tB));
+    await row(M, tB); await M.click('[data-act="flag"]'); check("運営：もう一度押すと、公開棚にもどる", await until(() => inList(G, tB)));
+    // 入口（pass）：運営の pass 一覧の人の公開テープだけ出す
+    const Q2 = await dev("Q2", false, "", cfg({mods: [Apk], gate: "pass"}));
+    await until(() => H(Q2, ([a, b]) => window.__recapp.items.has(a) && window.__recapp.items.has(b), [tB, v1]));
+    check("入口（pass）：一覧にない人の公開テープは出さない・運営の鍵のテープは出す", !(await inList(Q2, tB)) && !(await H(Q2, id => window.__recapp.shown(id), tB)) && await H(Q2, id => window.__recapp.shown(id), v1));
+    await H(M, pk => window.__recapp.modToggle("pass", "p", pk), Bpk);
+    check("入口（pass）：運営が pass 一覧に足すと、その人の公開テープが出る", await until(() => inList(Q2, tB)));
+    check("入口：切りかえを入れていない端末は、今までどおりだれのテープも出す", await inList(F, tB));
+  }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
