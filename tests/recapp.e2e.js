@@ -552,6 +552,24 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("手放しても、残したテープの元のテープは残す（声をたどれる）", chainOk);
     for (const p of [S1, S2, S3, S4]) await p.context().close();
   }
+  // 試し（?room）：非公開が基本。公開のテープの上には録れず、持ち帰って重ねる。公開は、できあがりを1本にして出す
+  { const R = await dev("R", false, "?room"); const sc = (p, id) => H(p, id => { const it = window.__recapp.items.get(id); return it ? (it.room ? "lock" : "pub") + (it.on ? "+on" : "") : "none"; }, id);
+    const acts = p => H(p, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join());
+    await H(R, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await R.click('[data-act="new"]'); await R.click('[data-act="rec"]'); await until(() => H(R, () => !!document.getElementById("mtr"))); await sleep(1500); await R.click('[data-act="recstop"]'); await until(() => H(R, () => !!document.querySelector('[data-act="post"]')), 30000);
+    check("試し：新しいテープは、だれが聞けるかに「公開」がなく、はじめは非公開", await H(R, () => [...document.querySelectorAll('[data-act="scope"]')].map(b => b.dataset.v + (b.classList.contains("on") ? "*" : "")).join() === "priv*,self"));
+    await send(R); const r1 = (await newest(R))[0];
+    check("試し：送ったテープは非公開（鍵つき）。下に「公開する」がある", await sc(R, r1) === "lock" && /pubit/.test(await acts(R)), await acts(R));
+    if (process.env.RMSHOT) await R.screenshot({path: "/tmp/rm_priv.png"}); const ids0 = await newest(R), n0 = ids0.length; await R.click('[data-act="pubit"]');
+    check("試し：「公開する」を押すと、1本にして公開のテープにすると知らせ、✓ 公開する を待つ", /公開したテープの上には、だれも録れません/.test(await hint(R)) && await H(R, () => document.querySelector('#tp [data-act="post"]').closest(".bt").textContent.includes("✓ 公開する")));
+    if (process.env.RMSHOT) await R.screenshot({path: "/tmp/rm_pubask.png"}); await R.click('[data-act="post"]'); await until(() => H(R, n => window.__recapp.items.size === n + 1, n0), 30000); const r2 = (await newest(R)).find(x => !ids0.includes(x));
+    check("試し：公開したテープは、元とつながらない新しいはじめのテープ（公開）。音は1本", await sc(R, r2) === "pub" && await H(R, id => window.__recapp.audioOf(window.__recapp.items.get(id)).length === 1, r2), await sc(R, r2));
+    check("試し：公開のテープでは、聞くと持ち帰るだけ（録る・残す・つなぐはない）。そう知らせる", await until(() => H(R, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "play,take")) && /この上には録れません/.test(await hint(R)), await acts(R) + " " + await hint(R));
+    await row(R, v1); check("試し：ほかの人の公開のテープも、聞くと持ち帰るだけ。上には録れないと知らせる", await acts(R) === "play,take" && /公開のテープの上には録れません/.test(await hint(R)), await acts(R));
+    if (process.env.RMSHOT) await R.screenshot({path: "/tmp/rm_pubview.png"}); const ids1 = await newest(R), n1 = ids1.length; await R.click('[data-act="take"]'); await R.click('[data-act="post"]'); await until(() => H(R, n => window.__recapp.items.size === n + 1, n1), 30000); const r3 = (await newest(R)).find(x => !ids1.includes(x));
+    check("試し：持ち帰ると、あなたの非公開の新しいテープになり、その上に録れる（元のテープとはつながらない）", await sc(R, r3) === "lock" && /rec/.test(await acts(R)), await sc(R, r3) + " " + await acts(R));
+    check("試し：持ち帰ったテープの名前は、元のテープの名前", await H(R, ([a, b]) => { const h = window.__recapp, x = h.items.get(a), y = h.items.get(b); return !!x && !!y && (x.w || "") === (y.w || ""); }, [r3, v1]));
+    check("試しでない画面は、いままでどおり（公開のテープに ● がある）", await H(A, () => true) && (await (async () => { await row(A, v1); return /rec/.test(await acts(A)); })()));
+  }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

@@ -64,6 +64,7 @@ T, P = build([
 "Seu ícone e nome aparecem nas suas barras de voz e na lista de fitas. <b>Eles são públicos e ficam com o que você envia</b> (dá para mudar depois, mas os anteriores ficam). Não use fotos que identifiquem você ou outros, como rostos, casas ou crachás",
 "Toque e fale, cante ou toque",
 "Ver mais",
+"Levar", "Publicar", "✓ Levar", "✓ Publicar", "✓ Levada", "✓ Publicada", "Cria uma nova fita <b>privada</b> do jeito que você ouve agora. A original continua igual. Se estiver bom, <b>✓ Levar</b>", "Mistura tudo em uma, do jeito que você ouve agora, como nova fita <b>pública</b>. Ninguém pode gravar em cima de uma fita pública. Se estiver bom, <b>✓ Publicar</b>", "<b>▶</b> para ouvir. Não dá para gravar em cima de uma fita pública. Para sobrepor, <b>Levar</b> (vira sua fita privada)", "✓ Enviado. Qualquer pessoa pode ouvir (sem gravar em cima)", 
 ], ["Cortado aos $1 min. Toque ✓ para enviar e depois ● para gravar a continuação", "Para as fitas antes de juntar em $1", "⚠ Não foi possível carregar $1 som(ns)",
     "⚠ Parou no meio: não foi possível guardar ($1). Toque de novo para continuar", "Fitas que você gravou ($1)", "Fitas que esta pessoa gravou ($1)",
     "Adicionando exemplos $1 / $2", "Enviando $1", "Criando o arquivo de áudio… $1 / $2", "Perfil de $1"])

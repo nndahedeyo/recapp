@@ -251,6 +251,7 @@ if (LANG !== "ja") { document.documentElement.lang = LANG; if (LANG === "ar") do
 "use strict";
 const $ = id => document.getElementById(id);
 const T = window.HAKABA_TEST || {};
+const RF = /(?:^\?|&)room(?:[=&]|$)/.test(location.search);   // 試し（?room）：非公開が基本。公開のテープの上には録れない（持ち帰って重ねる）。公開は、できあがりを1本にして出す
 const NS = "recapp-test";                        // テスト版の目印（本番と混ざらない）
 const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const VERIFY_URL = "verify.js";   // 署名を裏側で確かめる（同じ場所の verify.js）
@@ -878,7 +879,7 @@ async function importFile(f) {   // 📁 ファイルから入れる：いまの
     const {chs, sr, full} = await decodeFile(f, RECMAX); if (!chs.length || chs[0].length < sr * .3) throw new Error("short");
     const L0 = lufs(chs, sr), g = 10 ** (Math.max(-12, Math.min(12, -16 - L0)) / 20); for (const x of chs) for (let i = 0; i < x.length; i++) x[i] *= g; limit(chs, sr, 10 ** (-1 / 20));   // 録音と同じ大きさに
     const d = Math.max(.5, Math.round(chs[0].length / sr * 10) / 10), P = PH;
-    draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : (LS.get("scope", "pub") in SCOPES ? LS.get("scope", "pub") : "pub")};
+    draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : scope0()};
     draft.snd = {imp: clean(f.name, 60), chs, sr, d, pk: packPcm(chs, sr, d).then(p => ({...p, o: 0, d})).catch(() => null)};
     window.__lastImport = {C: chs.length, sr, d};
     if (full > RECMAX + 1) toast(`はじめの ${Math.round(RECMAX / 60)} 分を取り込みました`);
@@ -932,7 +933,9 @@ let CUR = null, PH = 0, PLAY = null, draft = null, raf = 0, PICK = false, LINKED
 const curLs = () => CUR ? audioOf(CUR) : [];
 const liveLs = () => { const id = CUR ? CUR.id : "", tw = tweaks(id); return curLs().filter(a => !mutes(id).has(a.id)).map(a => tw.has(a.id) ? {...a, g: tw.get(a.id)[0], rv: tw.get(a.id)[1]} : a); };
 const lsFrom = (ls, P) => ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o - P * 1000, tid: a.id, lg: a.g}));   // いまの位置から流す
-const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep));
+const hasDraft = () => !!(draft && (draft.snd || draft.link || draft.keep || draft.move));
+const pubRO = () => RF && !!CUR && scopeOf(CUR) === "pub";   // 試し：公開のテープは聞くだけ
+const scope0 = () => { const d = RF ? "priv" : "pub", v = LS.get("scope", d); return v in SCOPES && !(RF && v === "pub") ? v : d; };
 function openView(id) {
   $("sheet").dataset.back = ""; if (SENT && SENT !== id) SENT = "";
   const it = id ? items.get(id) : null; if (id && !it) return; stopAll(); draft = null; PICK = false; LINKED = false; CUR = it; PH = 0; VSEL = ""; SHP = null;
@@ -993,18 +996,21 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
     : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
     : draft && draft.link ? ["ok", tf("⛓ 「{0}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>", esc(titleOf(items.get(draft.link)) || t("名前のないテープ")))]
+    : draft && draft.move ? ["ok", draft.move === "pub" ? tf("いまの聞こえ方のまま1本にして、<b>公開</b>の新しいテープにします。公開したテープの上には、だれも録れません。よければ <b>✓ 公開する</b>") : tf("いまの聞こえ方のまま、あなたの<b>非公開</b>の新しいテープにします。元のテープはそのまま。よければ <b>✓ 持ち帰る</b>")]
     : draft && draft.keep ? ["ok", mutes(CUR.id).size ? tf("止めた声（{0}つ）を外して、いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>", mutes(CUR.id).size) : tf("いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>")]
     : d && d.imp ? ["ok", tf("✓ 取り込みました（{0}・{1}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", esc(d.imp), secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
     : d ? ["ok", tf("✓ 録れました（{0}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
-    : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。${{pub: "だれでも聞けて、この上に録れます", priv: "共有（⤴）でリンクを送った人だけが聞けて、この上に録れます", self: "あなただけが聞けます"}[scopeOf(CUR)]}`])
+    : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。${{pub: RF ? "だれでも聞けます（この上には録れません）" : "だれでも聞けて、この上に録れます", priv: "共有（⤴）でリンクを送った人だけが聞けて、この上に録れます", self: "あなただけが聞けます"}[scopeOf(CUR)]}`])
     : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
     : LINKED ? ["ok", "⛓ つなぎました。下の「つながっているテープ」から行き来できます"]
     : !CUR ? ["", tf("<b>●</b> を押して、話す・歌う・弾く。終わったら <b>■</b>")]
+    : pubRO() ? ["", tf("<b>▶</b> で聞く。公開のテープの上には録れません。重ねたいときは <b>持ち帰る</b>（あなたの非公開のテープになります）")]
     : atEnd() ? ["", tf("<b>●</b> で、このあとに<b>続き</b>を録る。<b>⛓</b> で、ほかのテープをこのあとに<b>つなぐ</b>") + (nextOf(CUR.id).length ? "<small>このあとにつづくテープは、下の「つながっているテープ」に</small>" : "")]
     : changed() ? ["", tf("<b>●</b> で、いまの聞こえ方のまま録る。録らずに、いまの聞こえ方のテープを残すなら <b>残す</b>")]
     : ["", tf("<b>▶</b> で聞く。<b>●</b> を押すと、この位置から<b>いっしょに</b>録れます") + "<small>上の帯をさわると位置が動き、横棒を押すとその声の音量・響き・止める。アイコンを押すと、その人のプロフィール</small>"];
   const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
+const PL = () => draft.move === "pub" ? "公開する" : draft.move ? "持ち帰る" : draft.keep ? "残す" : "送る";
 function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つなぐ。録ったあと・選んだあとは ↺・▶・✓（ボタンの下に、何をするかを書く）
   const el = $("tp"); if (!el) return; const R = recState, d = hasDraft();
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
@@ -1012,8 +1018,9 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
   else if (IMPORTING) el.innerHTML = `<div class="tim" aria-label="ファイルから取り出しています">…</div>`;
   else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
-  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
-  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
+  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).filter(([k]) => !(RF && k === "pub")).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep || draft.move ? "やめる" : "録りなおす", "", "big"), draft.keep || draft.move ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep || draft.move === "priv" ? "keep" : "send", PL(), SENDING ? "disabled" : "", "huge go"), "✓ " + PL())}`;
+  else if (pubRO()) el.innerHTML = `${pl}${cap(ib("take", "keep", "持ち帰る", "", "huge go"), "持ち帰る")}`;
+  else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}${RF && CUR ? cap(ib("pubit", "send", "公開する", "", "big"), "公開する") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
   if (!R && d) drawTape();
@@ -1061,7 +1068,7 @@ async function recHere() {   // ● いまの位置から、いま聞こえて�
   if (STARTING || recState) return; STARTING = true; try { await recHere0(); } finally { STARTING = false; }
 }
 async function recHere0() {
-  stopAll(); PICK = false; const P = PH; draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : (LS.get("scope", "pub") in SCOPES ? LS.get("scope", "pub") : "pub")}; const base = lsFrom(liveLs(), P).filter(l => l.o + (l.snd.d || 0) * 1000 > 0);
+  stopAll(); PICK = false; const P = PH; draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : scope0()}; const base = lsFrom(liveLs(), P).filter(l => l.o + (l.snd.d || 0) * 1000 > 0);
   await recStart(base); if (!recState) { draft = null; drawRec(); return; } PLAY = {P0: P, t0: recState.t0, end: 1e9}; drawTape(); drawPick(); tick();
 }
 async function flatten(ls) {   // 前の声を、そのままの大きさで1本に（大きさはそろえない）
@@ -1077,7 +1084,7 @@ async function postLink() {   // ⛓ つなぐ：このテープのあとに、�
 }
 async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
-  if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub";
+  if (!hasDraft() || recState || SENDING) return; const mv = draft.move || "", par = mv ? null : CUR, t = draft.snd, P = draft.P, sc = mv || (par ? scopeOf(par) : draft.scope || "pub");   // 持ち帰る・公開する：いまの聞こえ方を1本にした、新しいはじめのテープ
   const o = {v: 6}; SENDING = true; drawRec(); let rid = par ? par.room : sc === "self" ? SELF : "";
   let kt = "", kid = "";   // 非公開・自分だけ：このテープだけの鍵
   const up = async b => store(rid ? await sealBlob(kt, b) : b, SK);   // 非公開・自分だけは、このテープの鍵をかけてから置く
@@ -1086,14 +1093,15 @@ async function post() {
   try {
     if (sc === "priv" && !par) rid = await newRoom();
     if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
-    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
+    if (mv) { const f = await flatten(liveLs().map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))); o.snd = {...await putSnd(f), d: f.d, o: 0, t: (f.blob || f.pieces[0]).type}; }
+    else if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!draft.keep) throw new Error("x");
-    const w = clean(draft.w, WMAX); if (w) o.w = w;
+    const w = clean(draft.w || (mv ? titleOf(CUR) : ""), WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
   if (rid) await putBundle(rid, kid, kt);   // 鍵を束に入れてから、テープを送る
   const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
-  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
+  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(mv === "pub" ? "✓ 公開しました" : mv ? "✓ 持ち帰りました" : o.snd ? "✓ 送りました" : "✓ 残しました");
 }
 async function share(id) {   // 非公開のテープは、鍵をリンクの # の後ろに入れる（リンクを受け取った人だけが開ける）
   const it = items.get(id); if (it && it.room === SELF) return toast("自分だけのテープは、共有できません");
@@ -1336,7 +1344,7 @@ document.addEventListener("click", async e => {
   else if (a === "up") openView(b.dataset.id);
   else if (a === "play") { SENT = ""; LINKED = false; playFrom(PH); }
   else if (a === "stop") { stopAll(); drawRec(); }
-  else if (a === "rec") { if (!S.seen) return; SENT = ""; if (SHP) { SHP = null; drawShp(); } await recHere(); }
+  else if (a === "rec") { if (!S.seen || pubRO()) return; SENT = ""; if (SHP) { SHP = null; drawShp(); } await recHere(); }
   else if (a === "recstop") await recStop();
   else if (a === "file") { SHP = null; drawShp(); const i = $("fi"); if (i) { i.value = ""; i.click(); } }
   else if (a === "retake") { stopAll(); if (draft && draft.snd) PH = draft.P; draft = null; drawTape(); drawRec(); }
@@ -1358,7 +1366,8 @@ document.addEventListener("click", async e => {
   else if (a === "older") { older(); dirty = true; draw(); }
   else if (a === "seed") seedDemo();
   else if (a === "reset") resetTest(b);
-  else if (a === "join") { stopAll(); SENT = ""; LINKED = false; PICK = !PICK; drawRec(); }
+  else if ((a === "take" && pubRO()) || (a === "pubit" && RF && CUR && !pubRO())) { if (recState) return; stopAll(); SENT = ""; PICK = false; draft = {P: 0, move: a === "take" ? "priv" : "pub"}; drawTape(); drawRec(); }
+  else if (a === "join") { if (pubRO()) return; stopAll(); SENT = ""; LINKED = false; PICK = !PICK; drawRec(); }
   else if (a === "joinpick") { if (!CUR) return; PICK = false; draft = {P: 0, link: b.dataset.id}; drawRec(); $("sheet").querySelector(".tape").scrollIntoView({block: "nearest", behavior: "smooth"}); }
   else if (a === "me") openWho(ME);
   else if (a === "who") { if (!recState && !hasDraft()) openWho(b.dataset.pk, b.dataset.src || ""); }

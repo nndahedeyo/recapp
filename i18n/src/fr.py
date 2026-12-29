@@ -64,6 +64,7 @@ T, P = build([
 "Votre icône et votre nom apparaissent sur vos barres de voix et dans la liste des cassettes. <b>Ils sont publics et restent avec ce que vous envoyez</b> (vous pouvez les changer, mais les anciens restent). N'utilisez pas de photo qui vous identifie, vous ou d'autres : visage, maison, badge, etc.",
 "Appuyez et parlez, chantez ou jouez",
 "Voir plus",
+"Emporter", "Publier", "✓ Emporter", "✓ Publier", "✓ Emportée", "✓ Publiée", "En fait une nouvelle cassette <b>privée</b>, telle que vous l'entendez. L'originale ne change pas. Si c'est bon, <b>✓ Emporter</b>", "La mixe en une seule, telle que vous l'entendez, en nouvelle cassette <b>publique</b>. Personne ne peut enregistrer sur une cassette publique. Si c'est bon, <b>✓ Publier</b>", "<b>▶</b> pour écouter. On ne peut pas enregistrer sur une cassette publique. Pour superposer, <b>Emporter</b> (elle devient votre cassette privée)", "✓ Envoyé. Tout le monde peut écouter (pas d'enregistrement par-dessus)", 
 ], ["Arrêté à $1 min. Appuyez sur ✓ pour envoyer, puis sur ● pour enregistrer la suite", "Vers les cassettes avant la fusion en $1", "⚠ Impossible de charger $1 son(s)",
     "⚠ Arrêté en cours : stockage impossible ($1). Appuyez encore pour continuer", "Cassettes que vous avez enregistrées ($1)", "Cassettes enregistrées par cette personne ($1)",
     "Ajout d'exemples $1 / $2", "Envoi $1", "Création du fichier audio… $1 / $2", "Profil de $1"])

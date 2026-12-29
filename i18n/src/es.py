@@ -64,6 +64,7 @@ T, P = build([
 "Tu icono y nombre aparecen en tus barras de voz y en la lista de cintas. <b>Son públicos y quedan con lo que envías</b> (puedes cambiarlos, pero los anteriores quedan). No uses fotos que te identifiquen a ti o a otros, como caras, casas o identificaciones",
 "Pulsa y habla, canta o toca",
 "Ver más",
+"Llevar", "Publicar", "✓ Llevar", "✓ Publicar", "✓ Llevada", "✓ Publicada", "Crea una nueva cinta <b>privada</b> tal como la oyes ahora. La original no cambia. Si está bien, <b>✓ Llevar</b>", "La mezcla en una sola, tal como la oyes ahora, como nueva cinta <b>pública</b>. Nadie puede grabar encima de una cinta pública. Si está bien, <b>✓ Publicar</b>", "<b>▶</b> para escuchar. No se puede grabar encima de una cinta pública. Para añadir capas, <b>Llevar</b> (será tu cinta privada)", "✓ Enviado. Cualquiera puede escuchar (sin grabar encima)", 
 ], ["Se cortó a los $1 min. Pulsa ✓ para enviar y luego ● para grabar lo que sigue", "A las cintas de antes de unir en $1", "⚠ No se pudieron cargar $1 sonido(s)",
     "⚠ Se detuvo a medias: no se pudo guardar ($1). Pulsa otra vez para continuar", "Cintas que grabaste ($1)", "Cintas que grabó esta persona ($1)",
     "Añadiendo ejemplos $1 / $2", "Enviando $1", "Creando el archivo de audio… $1 / $2", "Perfil de $1"])
