@@ -65,6 +65,7 @@ T, P = build([
 "Tekan lalu bicara, bernyanyi, atau bermain musik",
 "Lihat lagi",
 "Laporkan", "Ketuk lagi untuk melaporkan (kaset ini akan disembunyikan)", "✓ Dilaporkan dan disembunyikan", "✓ Sudah dilaporkan (tersembunyi di perangkat ini)", "Sembunyikan kaset orang ini", "✓ Kaset orang ini disembunyikan (hanya perangkat ini)", "✓ Tidak lagi disembunyikan", "Pengelola menurunkan kaset ini dari rak publik", "Kaset ini belum ada di rak publik", 
+"Nama dan ikonmu <b>publik</b>, dan yang lama tetap ada walau kamu ubah. Jangan pakai foto yang menunjukkan siapa seseorang, seperti wajah atau papan nama", "Tetap kamu, di perangkat mana pun", "✓ Dilindungi kunci sandi. Di perangkat atau peramban lain, ketuk “<b>Kembali ke kamu yang dulu</b>”", "Lindungi dengan kunci sandi (Face ID, sidik jari, dll.) agar tetap kamu saat ganti perangkat atau peramban", "Kembali ke kamu yang dulu (kunci sandi)", 
 ], ["Berhenti di $1 menit. Tekan ✓ untuk mengirim, lalu ● untuk merekam lanjutannya", "Ke kaset sebelum digabung menjadi $1", "⚠ Tidak bisa memuat $1 suara",
     "⚠ Berhenti di tengah: tidak bisa menyimpan ($1). Tekan lagi untuk melanjutkan", "Kaset yang kamu rekam ($1)", "Kaset yang direkam orang ini ($1)",
     "Menambah contoh $1 / $2", "Mengirim $1", "Membuat file audio… $1 / $2", "Profil $1"])

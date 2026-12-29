@@ -65,6 +65,7 @@ T, P = build([
 "Pulsa y habla, canta o toca",
 "Ver más",
 "Denunciar", "Toca otra vez para denunciar (esta cinta se ocultará)", "✓ Denunciada y oculta", "✓ Ya denunciada (oculta en este dispositivo)", "Ocultar las cintas de esta persona", "✓ Cintas de esta persona ocultas (solo este dispositivo)", "✓ Ya no está oculta", "El equipo retiró esta cinta del estante público", "Esta cinta aún no está en el estante público", 
+"Tu nombre e icono son <b>públicos</b> y los anteriores quedan aunque los cambies. No uses fotos que muestren quién es alguien, como caras o identificaciones", "El mismo tú, en cualquier dispositivo", "✓ Protegido con llave de acceso. En otro dispositivo o navegador, toca «<b>Volver a tu yo anterior</b>»", "Protégete con una llave de acceso (Face ID, huella, etc.) para seguir siendo tú al cambiar de dispositivo o navegador", "Volver a tu yo anterior (llave de acceso)", 
 ], ["Se cortó a los $1 min. Pulsa ✓ para enviar y luego ● para grabar lo que sigue", "A las cintas de antes de unir en $1", "⚠ No se pudieron cargar $1 sonido(s)",
     "⚠ Se detuvo a medias: no se pudo guardar ($1). Pulsa otra vez para continuar", "Cintas que grabaste ($1)", "Cintas que grabó esta persona ($1)",
     "Añadiendo ejemplos $1 / $2", "Enviando $1", "Creando el archivo de audio… $1 / $2", "Perfil de $1"])

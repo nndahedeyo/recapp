@@ -68,7 +68,12 @@ T = {
 "✓ この人のテープをかくしました（この端末だけ）": "✓ Hid this person's tapes (this device only)",
 "✓ かくすのをやめました": "✓ No longer hidden",
 "このテープは、運営が公開棚から外しました": "This tape was removed from the public shelf by the operator",
-"このテープは、まだ公開棚に出ていません": "This tape is not on the public shelf yet"
+"このテープは、まだ公開棚に出ていません": "This tape is not on the public shelf yet",
+"名前とアイコンは<b>公開</b>され、あとで変えても前のものが残ります。顔や名札など、だれか分かる写真は使わないでください": "Your name and icon are <b>public</b>, and earlier ones remain even if you change them. Don't use photos that show who you or anyone else is, like faces or name tags",
+"機種を変えても、同じあなたで": "Same you, on any device",
+"✓ パスキーで守っています。別の機種やブラウザでは「<b>前のあなたに戻る</b>」を押します": "✓ Protected with a passkey. On another device or browser, tap “<b>Back to the earlier you</b>”",
+"パスキー（Face ID・指紋など）で守っておくと、機種やブラウザを変えても同じあなたで使えます": "Protect yourself with a passkey (Face ID, fingerprint, etc.) to stay the same you when you change devices or browsers",
+"前のあなたに戻る（パスキー）": "Back to the earlier you (passkey)"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

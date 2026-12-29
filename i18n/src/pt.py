@@ -65,6 +65,7 @@ T, P = build([
 "Toque e fale, cante ou toque",
 "Ver mais",
 "Denunciar", "Toque de novo para denunciar (esta fita será ocultada)", "✓ Denunciada e ocultada", "✓ Já denunciada (oculta neste aparelho)", "Ocultar as fitas desta pessoa", "✓ Fitas desta pessoa ocultadas (só neste aparelho)", "✓ Não está mais oculta", "A equipe tirou esta fita da prateleira pública", "Esta fita ainda não está na prateleira pública", 
+"Seu nome e ícone são <b>públicos</b>, e os anteriores ficam mesmo se você mudar. Não use fotos que mostrem quem é alguém, como rostos ou crachás", "O mesmo você, em qualquer aparelho", "✓ Protegido com chave de acesso. Em outro aparelho ou navegador, toque em “<b>Voltar ao você de antes</b>”", "Proteja-se com uma chave de acesso (Face ID, digital etc.) para continuar o mesmo ao trocar de aparelho ou navegador", "Voltar ao você de antes (chave de acesso)", 
 ], ["Cortado aos $1 min. Toque ✓ para enviar e depois ● para gravar a continuação", "Para as fitas antes de juntar em $1", "⚠ Não foi possível carregar $1 som(ns)",
     "⚠ Parou no meio: não foi possível guardar ($1). Toque de novo para continuar", "Fitas que você gravou ($1)", "Fitas que esta pessoa gravou ($1)",
     "Adicionando exemplos $1 / $2", "Enviando $1", "Criando o arquivo de áudio… $1 / $2", "Perfil de $1"])

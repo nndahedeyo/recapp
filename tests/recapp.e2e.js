@@ -120,7 +120,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("ご案内は、使い方を「聞く・録る・送る」の順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）・だれが聞けるか・気をつけること", await H(A, () => { const t = document.getElementById("sheet").textContent; return /聞く.*録る.*送る/s.test(t) && /公開.*非公開.*自分だけ/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
   await A.click('[data-act="first"]');
   await A.click('[data-act="me"]');
-  check("右上の「名前」で、あなたの画面（写真をえらぶ・名前・公開され残ること・分かる写真は乗せない）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /公開され、送った記録とともに残ります/.test(t) && /分かる写真は乗せないで/.test(t) && !!document.getElementById("pf") && /本名でなくてよい/.test(document.getElementById("mn").placeholder) && !document.querySelector("[data-act=hue]"); }));
+  check("右上の「名前」で、あなたの画面（写真をえらぶ・名前・公開され残ること・分かる写真は乗せない）", await H(A, () => { const t = document.getElementById("sheet").textContent; return /公開され、あとで変えても前のものが残ります/.test(t) && /分かる写真は使わないで/.test(t) && !!document.getElementById("pf") && /本名でなくてよい/.test(document.getElementById("mn").placeholder) && !document.querySelector("[data-act=hue]"); }));
   const up0 = uploads.length; await A.setInputFiles("#pf", "/tmp/face.jpg");
   check("写真をえらぶと、正方形に切ったアイコンがその場に出る", await until(() => H(A, () => !!document.querySelector("#picv img"))));
   await A.fill("#mn", "あお\u202e<b>x</b>ずっと長い名前をつけてみるとどうなるかな"); await A.click('[data-act="saveme"]');

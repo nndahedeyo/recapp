@@ -1178,16 +1178,15 @@ function openWho(pk, src = "") {
   sh.dataset.back = back;
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "プロフィール"}">
     <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span>${mine ? "" : (isMod() ? ib("banp", "flag", "この人を公開棚から外す（運営）", `data-pk="${pk}" aria-pressed="${BAN.p.has(pk)}"`, BAN.p.has(pk) ? "on" : "") : "") + ib("hidep", "hide", "この人のテープをかくす", `data-pk="${pk}" aria-pressed="${!!S.hidep[pk]}"`, S.hidep[pk] ? "on" : "")}</div>
-    ${mine ? `<div class="mef">
+    ${mine ? `<h2 class="tt">あなた</h2><div class="mef">
       <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
       <input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}" autocomplete="off">
-      <p class="hint">${tf("アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください")}</p>
-      <div class="tp">${ib("saveme", "send", "アイコンと名前をきめる", "", "huge go")}</div>
-      <h3>ほかのブラウザ・端末でも使う</h3>
-      ${kb ? `<p class="hint">${tf("✓ パスキー（Face ID・指紋など）で守っています。ほかのブラウザでは、ここの「<b>パスキーで戻る</b>」を押すだけで、同じあなたになります")}</p>`
-        : `<p class="hint">パスキー（Face ID・指紋など）で守ると、ほかのブラウザ・機種でも同じあなたで使えます。パスキーは iPhone・Android・パソコンのパスワード管理に入り、機種を変えても残ります</p><button class="btn pri" data-act="pksave">パスキーで守る</button>`}
-      <button class="btn" data-act="pkrestore">パスキーで戻る（前に使っていたあなたに）</button>
-      <p class="hint" style="font-size:12px">戻ると、このブラウザはパスキーのあなたになります。このブラウザで送った記録は、いまの名前のまま残ります</p></div>`
+      <p class="hint">${tf("名前とアイコンは<b>公開</b>され、あとで変えても前のものが残ります。顔や名札など、だれか分かる写真は使わないでください")}</p>
+      <button class="btn pri" data-act="saveme">アイコンと名前をきめる</button>
+      <h3>機種を変えても、同じあなたで</h3>
+      ${kb ? `<p class="hint">${tf("✓ パスキーで守っています。別の機種やブラウザでは「<b>前のあなたに戻る</b>」を押します")}</p>`
+        : `<p class="hint">パスキー（Face ID・指紋など）で守っておくと、機種やブラウザを変えても同じあなたで使えます</p><button class="btn pri" data-act="pksave">パスキーで守る</button>`}
+      <button class="btn" data-act="pkrestore">前のあなたに戻る（パスキー）</button></div>`
     : `<h2 class="tt">${face(pk, "fc big").replace("<i ", `<i data-pk="${pk}" `)}${esc(nameOf(pk) || "名なし")}</h2>`}
     ${mine && /(?:^\?|&)mod(?:[=&]|$)/.test(location.search) ? `<p class="hint" style="word-break:break-all">公開の番号（運営の鍵にするとき）：<b>${pk}</b></p>` : ""}
     ${mine && isMod() ? (r => `<h3>通報のあるテープ（${r.length}）</h3><div class="list">${r.length ? r.map(it => rowHTML(it)).join("") : `<p class="hint">ありません</p>`}</div>`)([...REP.keys()].map(id => items.get(id)).filter(it => it && !it.room).sort((a, b) => (REP.get(b.id).size - REP.get(a.id).size) || b.at - a.at).slice(0, 100)) : ""}
