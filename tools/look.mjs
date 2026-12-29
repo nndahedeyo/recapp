@@ -1,7 +1,7 @@
 // 本物の公開ページを、iPhone の Safari に近い形（WebKit）と Chrome で開いて、動いているかを確かめる（見るだけ。録らない・送らない）
 import {webkit, chromium, devices} from "playwright";
 import fs from "fs";
-const BASE = process.env.SITE || "https://nndahedeyo.github.io/recapp/";
+const BASE = process.env.SITE || "https://tapechat.nnda.app/";
 const PAGES = ["test/?room", "test/", "test/?a=1", "?a=1"];
 const out = []; fs.mkdirSync("look", {recursive: true});
 for (const [bn, bt, dv] of [["webkit", webkit, devices["iPhone 13"]], ["chromium", chromium, {viewport: {width: 390, height: 844}}]]) {
