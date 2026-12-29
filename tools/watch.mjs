@@ -6,7 +6,7 @@ const html = fs.readFileSync(process.argv[2] || "index.html", "utf8");
 const list = name => { const m = html.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`)); if (!m) throw new Error(name + " が見つかりません"); return JSON.parse(m[1]); };
 const RELAYS = process.env.RELAYS ? process.env.RELAYS.split(",") : list("RELAYS");
 const STORES = process.env.STORES ? process.env.STORES.split(",") : list("STORES");
-const SITE = process.env.SITE || "https://tapechat.nnda.app/";
+const SITE = process.env.SITE || "https://nndahedeyo.github.io/recapp/";
 const WAIT = +(process.env.WAIT || 10000);
 function relay(u) {
   return new Promise(res => { const t0 = Date.now(); let ws, end = false;
