@@ -682,10 +682,34 @@ async function recStart(base) {
   try { if (!WK) WK = c.audioWorklet.addModule("rec.worklet.js"); await WK; } catch (e) { WK = null; st.getTracks().forEach(t => t.stop()); session(); return toast("この端末では録音できません"); }
   const src = c.createMediaStreamSource(st), n = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]}), mute = c.createGain(); mute.gain.value = 0;
   const R = recState = {st, src, n, mute, blocks: [], sr: c.sampleRate, base, t0: 0};
-  n.port.onmessage = e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
+  n.port.onmessage = onRec(R);
   src.connect(n); n.connect(mute).connect(c.destination); drawRec();
   const t0 = await playMany(base, true).catch(() => 0);
-  R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(() => recStop().then(() => toast(`${Math.round(RECMAX / 60)}分で区切りました。✓ 送ってから、つづきを ● で録れます`)), RECMAX * 1000);   // 1回は10分まで（置き場に置ける大きさに収める）
+  R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(recSplit, RECMAX * 1000);   // 1本は10分まで（置き場に置ける大きさに収める）。過ぎたら、そこまでを送って、続きを録りつづける
+}
+const onRec = R => e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
+let SPLITP = null;   // 10分の区切りで送っているところ（✓ で送る前に、これを待つ：続きの親になるため）
+async function recSplit() {   // 10分たったら：マイクは止めずに新しい受け口で続きを受けはじめ、ここまでを1本の新しいテープとして送る。続きは、そのテープの最後のあとへ
+  const R = recState; if (!R || R.stopping || !draft) return; const c = R.n.context;
+  const n2 = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]});
+  const R2 = {st: R.st, src: R.src, n: n2, mute: R.mute, blocks: [], sr: R.sr, base: [], t0: 0, mix: null, peak: R.peak}; n2.port.onmessage = onRec(R2);
+  R.src.connect(n2); n2.connect(R.mute); R2.t0 = c.currentTime; recState = R2; R2.lim = setTimeout(recSplit, RECMAX * 1000);
+  const par = CUR, P1 = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub", w = draft.w, cut = R2.t0 - R.t0;
+  draft = {P: P1 + cut, snd: null, scope: sc}; let done; SPLITP = new Promise(z => done = z); R2.latP = SPLITP;
+  let t1 = null, ev = null;
+  try {
+    await new Promise(z => { R.done = z; R.n.port.postMessage("end"); setTimeout(z, 800); }); try { R.src.disconnect(R.n); R.n.disconnect(); } catch (e) {}
+    t1 = await alignTake(R); if (t1) { t1.a = 0; t1.b = 0; t1.rv = false; const k = Math.round(cut * t1.sr); if (t1.pcm.length > k) t1.pcm = t1.pcm.subarray(0, k); t1.d = Math.max(.5, Math.round(t1.pcm.length / t1.sr * 10) / 10); R2.lat = t1.L; }   // 区切りの先は続きのほうへ（重ねない）。続きも同じずれで合わせる
+    if (window.__T) (window.__splits = window.__splits || []).push({P1, cut, d: t1 && t1.d, L: t1 && t1.L, n: t1 && t1.pcm.length, sr: t1 && t1.sr});
+    if (t1) { toast(`${Math.round(RECMAX / 60)}分たったので、ここまでを送っています。録音は続いています`); ev = await sendTake(par, t1, P1, sc, w); }
+  } catch (e) { ev = null; }
+  if (t1 && !ev) {   // 送れなかった：録音を止め、区切りまでを ✓ で送りなおせるようにする（区切りのあとの録音は残せない）
+    done(); SPLITP = null; if (recState === R2) await recStop();
+    draft = {P: P1, snd: t1, scope: sc, w}; t1.pk = packTake(t1).catch(() => null); drawTape(); drawRec();
+    return toast(`⚠ ${Math.round(RECMAX / 60)}分ぶんを送れませんでした。✓ でもう一度送ってください（区切りのあとの録音は止めました）`);
+  }
+  if (ev) { const it = items.get(ev.id); if (it) CUR = it; dirty = true; draw(); drawTape(); if (recState === R2) toast(`✓ ${Math.round(RECMAX / 60)}分ぶんを、新しいテープとして送りました。録音は続いています`); }
+  done(); SPLITP = null;
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
 async function recStop() {
@@ -707,13 +731,13 @@ async function alignTake(R) {
   const ref = ps.length ? (await mixDown(ps, sr, 1, n + MAXL, R.mix.mon)).getChannelData(0) : null;
   let L = -1, how = "", z = 0;
   if (ref) { const f = await findLag(y, ref, MAXL, sr); z = f.z; if (f.ok) { L = f.L; how = "聞こえた音"; LS.set("lat", L / sr); } }
-  if (!ps.length) { L = 0; how = "なし"; }   // 何も流していないときは、ずらさない
+  if (!ps.length) { if (R.latP) await R.latP; L = R.lat || 0; how = "なし"; }   // 何も流していないときは、ずらさない（10分の区切りの続きは、前と同じずれ）
   if (L < 0) { const s = +LS.get("lat", 0); L = Math.round((s > 0 && s < .6 ? s : (AC.outputLatency || 0) + (AC.baseLatency || 0) + .01) * sr); how = s > 0 ? "前に測ったずれ" : "端末のずれ"; }
   let x = y.subarray(Math.min(L, n - 1)), red = 0;
   if (ref && how === "聞こえた音") { const r = await cancelLong(x, ref, sr); if (r) { x = r.x; red = r.red; } }
   const q = quiet(x, sr, red ? y.subarray(Math.min(L, n - 1)) : null); x = q.x;
   window.__lastTake = {L, gate: Math.round(q.db * 10) / 10, z: Math.round(z * 10) / 10, how, red: Math.round(red * 10) / 10, sr, raw: window.__T ? y.subarray(Math.min(L, n - 1)) : null};   // 試験で、どう合わせたかを確かめる
-  return {pcm: x, sr, d: Math.max(.5, Math.round(x.length / sr * 10) / 10), k: 0, base: R.base, how, red, gate: q.db};
+  return {pcm: x, sr, d: Math.max(.5, Math.round(x.length / sr * 10) / 10), k: 0, base: R.base, how, red, gate: q.db, L: Math.min(L, n - 1)};
 }
 // 音の計算（端末の中だけ）
 const FT = {};
@@ -1145,8 +1169,14 @@ async function postLink() {   // ⛓ つなぐ：このテープのあとに、�
 }
 async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
-  if (!hasDraft() || recState || SENDING) return; const par = CUR, t = draft.snd, P = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub";
-  const o = {v: 6}; SENDING = true; drawRec(); let rid = par ? par.room : sc === "self" ? SELF : "";
+  if (!hasDraft() || recState || SENDING) return; SENDING = true; drawRec();
+  if (SPLITP) await SPLITP;   // 10分の区切りで送っているところなら、それを待つ（続きの親になる）
+  let ev, has = !!(draft.snd); try { ev = await sendTake(CUR, draft.snd, draft.P, CUR ? scopeOf(CUR) : draft.scope || "pub", draft.w, draft.keep); }
+  catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
+  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(has ? "✓ 送りました" : "✓ 残しました");
+}
+async function sendTake(par, t, P, sc, w0, keep) {   // 1本の新しいテープを送る（✓ からも、10分の区切りからも）。送れなければ投げる
+  const o = {v: 6}; let rid = par ? par.room : sc === "self" ? SELF : "";
   let kt = "", kid = "";   // 非公開・自分だけ：このテープだけの鍵
   const up = async b => store(rid ? await sealBlob(kt, b) : b, SK);   // 非公開・自分だけは、このテープの鍵をかけてから置く
   const putSnd = async pk => { if (!pk.pieces) { const r = await up(pk.blob); return {u: r.u, x: r.x, m: r.m}; }   // 切れ端は2つずつ置く
@@ -1155,13 +1185,12 @@ async function post() {
     if (sc === "priv" && !par) rid = await newRoom();
     if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
     if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
-    else if (!draft.keep) throw new Error("x");
-    const w = clean(draft.w, WMAX); if (w) o.w = w;
+    else if (!keep) throw new Error("x");
+    const w = clean(w0, WMAX); if (w) o.w = w;
     if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
-  } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
+  } catch (e) { throw e; }
   if (rid) await putBundle(rid, kid, kt);   // 鍵を束に入れてから、テープを送る
-  const ev = await putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
-  SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(o.snd ? "✓ 送りました" : "✓ 残しました");
+  return putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
 }
 async function share(id) {   // 非公開のテープは、鍵をリンクの # の後ろに入れる（リンクを受け取った人だけが開ける）
   const it = items.get(id); if (it && it.room === SELF) return toast("自分だけのテープは、共有できません");
@@ -1339,7 +1368,7 @@ function openInfo(first) {   // ご案内（はじめて開いたときも、i �
     <h2 class="glogo" style="margin:0"><svg class="lg" role="img" aria-label="Tape chat"><use href="#tc"/></svg></h2>
     <p>${tf("声や楽器の音を、みんなで重ねていくテープです。登録はいりません。")}</p>
     ${LEG("play", tf("<b>聞く</b>：テープを開いて <b>▶</b>"))}
-    ${LEG("rec", tf("<b>録る</b>：<b>●</b> を押すと、テープを流しながら録れます。途中から録ると<b>いっしょに</b>鳴り、最後まで聞いてから録ると<b>続き</b>になります（1回10分まで）"))}
+    ${LEG("rec", tf("<b>録る</b>：<b>●</b> を押すと、テープを流しながら録れます。途中から録ると<b>いっしょに</b>鳴り、最後まで聞いてから録ると<b>続き</b>になります。10分を過ぎると、そこまでを1本のテープとして送り、そのまま続きを録ります"))}
     ${LEG("send", tf("<b>送る</b>：聞き返してよければ <b>✓</b>。新しいテープになり、元のテープもそのまま残ります"))}
     ${LEG("share", tf("<b>共有</b>：リンクを送る・音のファイルにする"))}
     ${LEG("chain", tf("<b>つなぐ</b>：ほかのテープと結ぶ"))}

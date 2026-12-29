@@ -502,11 +502,19 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await N.click('[data-act="first"]');
     check("「はじめる」で、リンクのテープがそのまま開き、● で録れる", await until(() => H(N, v => document.getElementById("sheet").dataset.view === v && !!document.querySelector('#tp [data-act="rec"]') && location.hash === "#" + v, v1)));
   }
-  { // 1回の録音は10分まで。それを過ぎると区切って、送ってからつづきを録れる（試験では2秒にして確かめる）
+  { // 1本は10分まで。過ぎると、そこまでを新しいテープとして送り、録音は止めずに続きへ（試験では2秒にして確かめる）
     const G = await dev("G", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
-    check("運用の録音は1回10分まで", /RECMAX = T\.recmax \|\| 600,/.test(fs.readFileSync(path.join(ROOT, LIVEAPP ? "index.html" : "test/index.html"), "utf8")));
+    check("運用の録音は1本10分まで", /RECMAX = T\.recmax \|\| 600,/.test(fs.readFileSync(path.join(ROOT, LIVEAPP ? "index.html" : "test/index.html"), "utf8")));
+    const mine = () => H(G, () => [...window.__recapp.items.values()].filter(i => i.pk === window.__recapp.ME && i.snd).sort((a, b) => a.snd.o - b.snd.o).map(i => ({id: i.id, on: i.on || "", o: i.snd.o, d: i.snd.d})));
     await H(G, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await G.click('[data-act="new"]'); await G.click('[data-act="rec"]');
-    check("決めた長さで、自分で区切る（✓ 送るが出て、送ってからつづきを録れると知らせる）", await until(() => H(G, () => !!document.querySelector('[data-act="post"]') && /分で区切りました/.test(document.getElementById("toast").textContent)), 15000));
+    const gotTwo = await until(async () => (await mine()).length >= 2, 30000);
+    check("区切りの長さを過ぎると、そこまでを新しいテープとして送り、録音は止めずに続ける", gotTwo && await H(G, () => !!document.getElementById("mtr") && !document.querySelector('#tp [data-act="post"]')), JSON.stringify(await mine()));
+    await sleep(700); await G.click('[data-act="recstop"]'); await until(() => H(G, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    const n0 = (await mine()).length; await G.click('#tp [data-act="post"]'); await until(async () => (await mine()).length === n0 + 1, 30000);
+    const T3 = await mine();
+    check("区切ったテープは、前のテープの続きとして順につながる（それぞれ前のテープの上）", T3.length >= 3 && T3.every((t, i) => i === 0 ? t.on === "" : t.on === T3[i - 1].id), JSON.stringify(T3));
+    check("区切ったテープは、決めた長さを超えない", T3.slice(0, -1).every(t => t.d <= 2.05), JSON.stringify(T3.map(t => t.d)));
+    check("区切りの前後で、すきまも重なりもほとんどない（0.15秒以内）", T3.slice(1).every((t, i) => Math.abs(t.o - (T3[i].o + T3[i].d * 1000)) <= 150), JSON.stringify(T3.map(t => [t.o, t.d])) + JSON.stringify(await H(G, () => window.__splits)));
   }
   check("置き場には、2つ同時に置く（写しが2つ）・置く許可はどれも通る（この置き場あての server を書く）", badAuth.length === 0 && uploads.every(u0 => puts.length >= 2) && await H(A, () => [...window.__recapp.items.values()].filter(i => i.snd && i.pk === window.__recapp.ME).every(i => i.snd.m.length === 2)));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));

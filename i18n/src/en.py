@@ -75,7 +75,7 @@ T = {
 "パスキー（Face ID・指紋など）で守っておくと、機種やブラウザを変えても同じあなたで使えます": "Protect yourself with a passkey (Face ID, fingerprint, etc.) to stay the same you when you change devices or browsers",
 "前のあなたに戻る（パスキー）": "Back to the earlier you (passkey)",
 "声や楽器の音を、みんなで重ねていくテープです。登録はいりません。": "A tape where everyone layers voices and instrument sounds together. No sign-up needed.",
-"<b>録る</b>：<b>●</b> を押すと、テープを流しながら録れます。途中から録ると<b>いっしょに</b>鳴り、最後まで聞いてから録ると<b>続き</b>になります（1回10分まで）": "<b>Record</b>: tap <b>●</b> to record while the tape plays. Start partway and you play <b>together</b>; start after the end and it becomes a <b>continuation</b> (up to 10 min each time)",
+"<b>録る</b>：<b>●</b> を押すと、テープを流しながら録れます。途中から録ると<b>いっしょに</b>鳴り、最後まで聞いてから録ると<b>続き</b>になります。10分を過ぎると、そこまでを1本のテープとして送り、そのまま続きを録ります": "<b>Record</b>: tap <b>●</b> to record while the tape plays. Start partway and you play <b>together</b>; start after the end and it becomes a <b>continuation</b>. After 10 minutes, everything up to then is sent as one tape, and recording carries on as its continuation",
 "<b>送る</b>：聞き返してよければ <b>✓</b>。新しいテープになり、元のテープもそのまま残ります": "<b>Send</b>: listen back, and if it's good, <b>✓</b>. It becomes a new tape, and the original stays as it is",
 "<b>共有</b>：リンクを送る・音のファイルにする": "<b>Share</b>: send a link or save as a sound file",
 "<b>つなぐ</b>：ほかのテープと結ぶ": "<b>Link</b>: connect it to another tape",
