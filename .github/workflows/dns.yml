@@ -1,0 +1,21 @@
+# nnda.app に tapechat の住所（CNAME → nndahedeyo.github.io）を足す。手で動かすだけ。
+# 合鍵は GitHub の Secrets の CLOUDFLARE_DNS_TOKEN（Cloudflare の「ゾーン DNS を編集する」トークン。nnda.app だけ）
+name: dns
+on: workflow_dispatch
+jobs:
+  dns:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          CF: ${{ secrets.CLOUDFLARE_DNS_TOKEN }}
+        run: |
+          set -e
+          [ -n "$CF" ] || { echo "CLOUDFLARE_DNS_TOKEN がありません"; exit 1; }
+          api() { curl -sS -H "Authorization: Bearer $CF" -H "Content-Type: application/json" "$@"; }
+          Z=$(api "https://api.cloudflare.com/client/v4/zones?name=nnda.app" | jq -r '.result[0].id // empty')
+          [ -n "$Z" ] || { echo "nnda.app が見つかりません（トークンの範囲を確かめてください）"; exit 1; }
+          R=$(api "https://api.cloudflare.com/client/v4/zones/$Z/dns_records?name=tapechat.nnda.app")
+          echo "$R" | jq -r '.result[] | "いまある: \(.type) \(.name) → \(.content) プロキシ=\(.proxied)"'
+          if [ "$(echo "$R" | jq '.result | length')" = "0" ]; then
+            api -X POST "https://api.cloudflare.com/client/v4/zones/$Z/dns_records" --data '{"type":"CNAME","name":"tapechat","content":"nndahedeyo.github.io","proxied":false,"ttl":1}' | jq -r 'if .success then "足しました: tapechat.nnda.app → nndahedeyo.github.io（プロキシなし）" else "失敗: \(.errors)" end'
+          else echo "すでにあるので、書きかえません"; fi
