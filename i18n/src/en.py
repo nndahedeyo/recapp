@@ -60,16 +60,6 @@ T = {
 "<b>公開</b>：だれでも<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ（非公開・自分だけは、この端末で鍵をかけてから置きます）": "<b>Public</b>: anyone<br><b>Private</b>: only people with the link<br><b>Only me</b>: only you (private and only-me tapes are locked on this device before storing)",
 "パスキー（Face ID・指紋など）で守ると、ほかのブラウザ・機種でも同じあなたで使えます。パスキーは iPhone・Android・パソコンのパスワード管理に入り、機種を変えても残ります": "Protect yourself with a passkey (Face ID, fingerprint, etc.) to be the same you on other browsers and devices. Passkeys live in the password manager of your iPhone, Android or computer, and stay when you change devices",
 "アイコンと名前は、あなたの声の横棒とテープの一覧に出ます。<b>公開され、送った記録とともに残ります</b>（あとから変えられますが、前のものも残ります）。顔・家・名札など、あなたやほかの人が分かる写真は乗せないでください": "Your icon and name appear on your voice bars and in the tape list. <b>They are public and stay with what you send</b> (you can change them later, but earlier ones remain). Don't use photos that identify you or others, such as faces, homes or name tags",
-"持ち帰る": "Take home",
-"公開する": "Publish",
-"✓ 持ち帰る": "✓ Take home",
-"✓ 公開する": "✓ Publish",
-"✓ 持ち帰りました": "✓ Taken home",
-"✓ 公開しました": "✓ Published",
-"いまの聞こえ方のまま、あなたの<b>非公開</b>の新しいテープにします。元のテープはそのまま。よければ <b>✓ 持ち帰る</b>": "Makes a new <b>private</b> tape of it, as you hear it now. The original stays as it is. If that's fine, <b>✓ Take home</b>",
-"いまの聞こえ方のまま1本にして、<b>公開</b>の新しいテープにします。公開したテープの上には、だれも録れません。よければ <b>✓ 公開する</b>": "Mixes it into one, as you hear it now, as a new <b>public</b> tape. No one can record on top of a public tape. If that's fine, <b>✓ Publish</b>",
-"<b>▶</b> で聞く。公開のテープの上には録れません。重ねたいときは <b>持ち帰る</b>（あなたの非公開のテープになります）": "<b>▶</b> to play. You can't record on top of a public tape. To layer on it, <b>Take home</b> (it becomes your private tape)",
-"✓ 送りました。だれでも聞けます（この上には録れません）": "✓ Sent. Anyone can listen (no recording on top)"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

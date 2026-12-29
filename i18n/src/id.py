@@ -64,7 +64,6 @@ T, P = build([
 "Ikon dan namamu muncul di batang suaramu dan di daftar kaset. <b>Keduanya publik dan tetap bersama yang kamu kirim</b> (bisa diubah nanti, tapi yang lama tetap ada). Jangan pakai foto yang bisa mengenali dirimu atau orang lain, seperti wajah, rumah, atau tanda nama",
 "Tekan lalu bicara, bernyanyi, atau bermain musik",
 "Lihat lagi",
-"Bawa pulang", "Terbitkan", "✓ Bawa pulang", "✓ Terbitkan", "✓ Dibawa pulang", "✓ Diterbitkan", "Membuat kaset <b>pribadi</b> baru seperti yang kamu dengar sekarang. Kaset asli tetap. Kalau sudah pas, <b>✓ Bawa pulang</b>", "Menggabungkan jadi satu seperti yang kamu dengar sekarang, sebagai kaset <b>publik</b> baru. Tidak ada yang bisa merekam di atas kaset publik. Kalau sudah pas, <b>✓ Terbitkan</b>", "<b>▶</b> untuk mendengar. Tidak bisa merekam di atas kaset publik. Untuk menumpuk, <b>Bawa pulang</b> (jadi kaset pribadimu)", "✓ Terkirim. Siapa pun bisa mendengar (tanpa rekaman di atasnya)", 
 ], ["Berhenti di $1 menit. Tekan ✓ untuk mengirim, lalu ● untuk merekam lanjutannya", "Ke kaset sebelum digabung menjadi $1", "⚠ Tidak bisa memuat $1 suara",
     "⚠ Berhenti di tengah: tidak bisa menyimpan ($1). Tekan lagi untuk melanjutkan", "Kaset yang kamu rekam ($1)", "Kaset yang direkam orang ini ($1)",
     "Menambah contoh $1 / $2", "Mengirim $1", "Membuat file audio… $1 / $2", "Profil $1"])
