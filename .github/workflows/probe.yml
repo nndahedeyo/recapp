@@ -1,0 +1,16 @@
+# 公開ページの中身を確かめる（手で動かすだけ。見るだけ）
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      url: {description: "確かめる住所", required: true}
+      words: {description: "探す言葉（| で区切る）", required: true}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - env: {U: "${{ inputs.url }}", W: "${{ inputs.words }}"}
+        run: |
+          curl -sSL -D h.txt "$U" -o p.html; grep -i "^HTTP\|^location\|^last-modified\|^etag" h.txt
+          echo "大きさ $(wc -c < p.html) 行 $(wc -l < p.html)"
+          IFS='|'; for w in $W; do echo "$w: $(grep -o "$w" p.html | wc -l)"; done
