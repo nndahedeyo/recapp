@@ -59,6 +59,7 @@ h1 .tw{display:block;flex:none;width:128px;height:25px;margin-top:4px}h1 .tm{wid
 .sh{background:var(--bg);width:100%;max-width:640px;max-height:94vh;max-height:calc(100dvh - max(16px,env(safe-area-inset-top)) - 8px);overflow:auto;border-radius:18px 18px 0 0;padding:12px max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px}
 .sh>*{flex-shrink:0}
 .bar{display:flex;align-items:center;gap:8px;position:relative}
+.qline{margin:0;padding:10px 14px;font-size:13px;color:var(--sub);border-bottom:1px solid var(--line)}
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 32px);overflow:hidden}
 .menu button{all:unset;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:1.35;cursor:pointer;color:var(--ink)}
 .menu button+button{border-top:1px solid var(--line)}
@@ -395,6 +396,28 @@ let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
 function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
 function keep(ev) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").put(ev, ev.id); } catch (e) {} }
+// ---------- 送る順番待ち（この端末の中）：送れなかったテープ・10分の区切りのテープを、つながったら古い順に1本ずつ送る ----------
+let qdb = null, QN = 0, QBUSY = false, ACTIVE = 0; const QRES = LS.get("qres", {});   // QRES：順番待ちの番号 → 送れたテープ（続きの親を探す）
+function qopen() { return new Promise(ok => { try { const o = indexedDB.open(NS + "-q", 1); o.onupgradeneeded = () => o.result.createObjectStore("q", {autoIncrement: true}); o.onsuccess = () => { qdb = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
+const qreq = (mode, f) => new Promise((ok, ng) => { if (!qdb) return ng(new Error("q")); try { const st = qdb.transaction("q", mode).objectStore("q"), r = f(st); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); } catch (e) { ng(e); } });
+async function qAll() { if (!qdb) return []; const [ks, vs] = await Promise.all([qreq("readonly", st => st.getAllKeys()), qreq("readonly", st => st.getAll())]); return ks.map((k, i) => ({...vs[i], k})); }
+async function qCount() { QN = qdb ? await qreq("readonly", st => st.count()).catch(() => 0) : 0; showNet(); dirty = true; draw(); return QN; }
+async function enqueue(t, P, sc, w, ref) {   // ref：{on：親のテープ, off, mx} か {onq：順番待ちの親}。音は置く形（Opus）にしてからしまう
+  const pk = t.pcm ? (await t.pk || await packTake(t)) : await t.pk, parts = await Promise.all((pk.pieces || [pk.blob]).map(b => b.arrayBuffer()));
+  const it = {sc, P, w: w || "", on: ref.on || "", onq: ref.onq || 0, off: ref.off || [], mx: ref.mx || null, pk: {o: pk.o, d: pk.d, q: pk.q || 0, type: (pk.blob || pk.pieces[0]).type, many: !!pk.pieces, parts}};
+  const k = await qreq("readwrite", st => st.add(it)); qCount(); setTimeout(sendQ, 0); return k;
+}
+const parRef = par => par ? {on: par.id, off: [...mutes(par.id)], mx: (tw => tw.length ? Object.fromEntries(tw) : null)([...tweaks(par.id)].filter(([k]) => !mutes(par.id).has(k)))} : {};
+async function sendQ() {   // 古い順に1本ずつ。親がまだなら待つ。送れなければ、次の機会に
+  if (QBUSY || !qdb) return; QBUSY = true; let sent = 0;
+  try { for (const it of await qAll()) {
+      const pid = it.onq ? QRES[it.onq] : it.on, par = pid ? items.get(pid) : null; if (it.onq && !pid) break; if (pid && !par) break;
+      const blob = new Blob(it.pk.parts[0] ? [it.pk.parts[0]] : [], {type: it.pk.type}), pk = it.pk.many ? {pieces: it.pk.parts.map(a => new Blob([a], {type: it.pk.type})), q: it.pk.q, o: it.pk.o, d: it.pk.d} : {blob, o: it.pk.o, d: it.pk.d};
+      const ev = await sendTake(par, null, it.P, it.sc, it.w, false, {pk, off: it.off, mx: it.mx});
+      QRES[it.k] = ev.id; const ks = Object.keys(QRES); if (ks.length > 50) delete QRES[ks[0]]; LS.set("qres", QRES); await qreq("readwrite", st => st.delete(it.k)); sent++;
+      if (ACTIVE === it.k) { ACTIVE = 0; if (recState || draft) { const n = items.get(ev.id); if (n) CUR = n; drawTape(); } }
+    } } catch (e) {} finally { QBUSY = false; await qCount(); if (sent) toast(QN ? tf("✓ 順番待ちのテープを送りました（のこり {0}本）", QN) : "✓ 順番待ちのテープを送りました"); }
+}
 function prune(all) {   // 8000本をこえたら整える（いま画面に出ているものは変えない。次に開いたときから軽くなる）
   const km = all.filter(e => e.kind === KM); if (km.length <= (T.prunen || 8000) || !db) return;
   const keep = new Set(); km.sort((a, b) => b.created_at - a.created_at);
@@ -559,6 +582,7 @@ function draw() {
   const list = leaves().filter(shown), n = list.length;
   $("list").innerHTML = n ? list.slice(0, LIMIT).map(it => rowHTML(it)).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : OLD.done ? "" : `<button class="more" data-act="older" aria-label="もっと見る"${OLD.busy ? " disabled" : ""}>…</button>`)
     : `<div class="hello"><button class="fab" data-act="new" aria-label="新しいテープ">${P.rec.replace("<svg", '<svg style="width:40px;height:40px;fill:#fff"')}</button><span>押して、話す・歌う・弾く</span><span style="font-size:12.5px">${tf("だれかのテープを開いて ● を押すと、<br>その声を流しながら録れます。<br>途中で押せば、いっしょに。最後のあとなら、続きに。")}</span></div>`;
+  if (QN) $("list").insertAdjacentHTML("afterbegin", `<p class="qline" role="status">${tf("送る順番待ち {0}本（つながったら、順に送ります）", QN)}</p>`);
   $("list").style.border = n ? "" : "0"; $("list").style.background = n ? "" : "none";
   document.querySelector("body>.fab").hidden = !n;
 }
@@ -689,26 +713,20 @@ async function recStart(base) {
 }
 const onRec = R => e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
 let SPLITP = null;   // 10分の区切りで送っているところ（✓ で送る前に、これを待つ：続きの親になるため）
-async function recSplit() {   // 10分たったら：マイクは止めずに新しい受け口で続きを受けはじめ、ここまでを1本の新しいテープとして送る。続きは、そのテープの最後のあとへ
+async function recSplit() {   // 10分たったら：マイクは止めずに新しい受け口で続きを受けはじめ、ここまでを1本の新しいテープとして「送る順番待ち」へ（つながっていれば、すぐ送る）。続きは、そのテープの最後のあとへ
   const R = recState; if (!R || R.stopping || !draft) return; const c = R.n.context;
   const n2 = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]});
   const R2 = {st: R.st, src: R.src, n: n2, mute: R.mute, blocks: [], sr: R.sr, base: [], t0: 0, mix: null, peak: R.peak}; n2.port.onmessage = onRec(R2);
   R.src.connect(n2); n2.connect(R.mute); R2.t0 = c.currentTime; recState = R2; R2.lim = setTimeout(recSplit, RECMAX * 1000);
-  const par = CUR, P1 = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub", w = draft.w, cut = R2.t0 - R.t0;
+  const par = CUR, P1 = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub", w = draft.w, cut = R2.t0 - R.t0, ref = ACTIVE ? {onq: ACTIVE} : parRef(par);
   draft = {P: P1 + cut, snd: null, scope: sc}; let done; SPLITP = new Promise(z => done = z); R2.latP = SPLITP;
-  let t1 = null, ev = null;
   try {
     await new Promise(z => { R.done = z; R.n.port.postMessage("end"); setTimeout(z, 800); }); try { R.src.disconnect(R.n); R.n.disconnect(); } catch (e) {}
-    t1 = await alignTake(R); if (t1) { t1.a = 0; t1.b = 0; t1.rv = false; const k = Math.round(cut * t1.sr); if (t1.pcm.length > k) t1.pcm = t1.pcm.subarray(0, k); t1.d = Math.max(.5, Math.round(t1.pcm.length / t1.sr * 10) / 10); R2.lat = t1.L; }   // 区切りの先は続きのほうへ（重ねない）。続きも同じずれで合わせる
-    if (window.__T) (window.__splits = window.__splits || []).push({P1, cut, d: t1 && t1.d, L: t1 && t1.L, n: t1 && t1.pcm.length, sr: t1 && t1.sr});
-    if (t1) { toast(`${Math.round(RECMAX / 60)}分たったので、ここまでを送っています。録音は続いています`); ev = await sendTake(par, t1, P1, sc, w); }
-  } catch (e) { ev = null; }
-  if (t1 && !ev) {   // 送れなかった：録音を止め、区切りまでを ✓ で送りなおせるようにする（区切りのあとの録音は残せない）
-    done(); SPLITP = null; if (recState === R2) await recStop();
-    draft = {P: P1, snd: t1, scope: sc, w}; t1.pk = packTake(t1).catch(() => null); drawTape(); drawRec();
-    return toast(`⚠ ${Math.round(RECMAX / 60)}分ぶんを送れませんでした。✓ でもう一度送ってください（区切りのあとの録音は止めました）`);
-  }
-  if (ev) { const it = items.get(ev.id); if (it) CUR = it; dirty = true; draw(); drawTape(); if (recState === R2) toast(`✓ ${Math.round(RECMAX / 60)}分ぶんを、新しいテープとして送りました。録音は続いています`); }
+    const t1 = await alignTake(R);
+    if (t1) { t1.a = 0; t1.b = 0; t1.rv = false; const k = Math.round(cut * t1.sr); if (t1.pcm.length > k) t1.pcm = t1.pcm.subarray(0, k); t1.d = Math.max(.5, Math.round(t1.pcm.length / t1.sr * 10) / 10); R2.lat = t1.L;   // 区切りの先は続きのほうへ（重ねない）。続きも同じずれで合わせる
+      if (window.__T) (window.__splits = window.__splits || []).push({P1, cut, d: t1.d, L: t1.L, n: t1.pcm.length, sr: t1.sr});
+      ACTIVE = await enqueue(t1, P1, sc, w, ref); if (recState === R2) toast(tf("{0}分たったので、ここまでを1本のテープにしました。録音は続いています（つながったら順に送ります）", Math.round(RECMAX / 60))); }
+  } catch (e) { toast("⚠ 区切りまでの音を、しまえませんでした"); }
   done(); SPLITP = null;
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
@@ -1032,7 +1050,7 @@ function openView(id) {
   try { if (id && location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
   const p = it && parentOf(it), t = it ? titleOf(it) : ""; let kids = it ? kidsOf(it.id) : [];
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="テープ">
-    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${ib("share", "share", it ? "共有・保存・ファイル" : "ファイルから入れる", `aria-expanded="${!!SHP}"`)}${it ? ib("more", "more", "ほかの操作", `aria-haspopup="menu"`) : ""}</div>
+    <div class="bar">${ib("close", "back", "もどる")}${p ? ib("up", "up", "前のテープ", `data-id="${p.id}"`) : ""}<span class="sp"></span>${it && it.room ? `<span class="scb">${P.lock}${SCOPES[scopeOf(it)]}</span>` : ""}${ib("share", "share", it ? "共有・保存・ファイル" : "ファイルから入れる", `aria-expanded="${!!SHP}"`)}${it ? ib("dots", "more", "ほかの操作", `aria-haspopup="menu"`) : ""}</div>
     <div class="shp" id="shp" role="menu" aria-label="共有・ファイル" hidden></div>
     <h2 class="tt">${it ? (t ? esc(t) : `<span class="nt">名前のないテープ</span>`) : "新しいテープ"}</h2>
     <div class="ppl" id="ppl"></div>
@@ -1170,12 +1188,16 @@ async function postLink() {   // ⛓ つなぐ：このテープのあとに、�
 async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
   if (!hasDraft() || recState || SENDING) return; SENDING = true; drawRec();
-  if (SPLITP) await SPLITP;   // 10分の区切りで送っているところなら、それを待つ（続きの親になる）
-  let ev, has = !!(draft.snd); try { ev = await sendTake(CUR, draft.snd, draft.P, CUR ? scopeOf(CUR) : draft.scope || "pub", draft.w, draft.keep); }
-  catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
+  if (SPLITP) await SPLITP;   // 10分の区切りをしまっているところなら、それを待つ（続きの親になる）
+  const sc = CUR ? scopeOf(CUR) : draft.scope || "pub", has = !!(draft.snd);
+  if (ACTIVE && QRES[ACTIVE]) { const n = items.get(QRES[ACTIVE]); if (n) CUR = n; ACTIVE = 0; }   // 区切りのテープがもう送れていれば、その続きとしてふつうに送る
+  const queue = async (ref, msg) => { try { await enqueue(draft.snd, draft.P, sc, draft.w, ref); } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); } SENDING = false; draft = null; ACTIVE = 0; drawTape(); drawRec(); toast(msg); };
+  if (ACTIVE && has) return queue({onq: ACTIVE}, "送る順番待ちに入れました。つながったら、順に送ります");   // 区切りのテープがまだ順番待ち：その続きとして並べる
+  let ev; try { ev = await sendTake(CUR, draft.snd, draft.P, sc, draft.w, draft.keep); }
+  catch (e) { if (has && draft.snd.pcm) return queue(parRef(CUR), "送れなかったので、送る順番待ちに入れました。つながったら、順に送ります"); SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
   SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(has ? "✓ 送りました" : "✓ 残しました");
 }
-async function sendTake(par, t, P, sc, w0, keep) {   // 1本の新しいテープを送る（✓ からも、10分の区切りからも）。送れなければ投げる
+async function sendTake(par, t, P, sc, w0, keep, q = null) {   // 1本の新しいテープを送る（✓ からも、送る順番待ちからも）。送れなければ投げる。q：順番待ち {pk：置く形, off, mx}
   const o = {v: 6}; let rid = par ? par.room : sc === "self" ? SELF : "";
   let kt = "", kid = "";   // 非公開・自分だけ：このテープだけの鍵
   const up = async b => store(rid ? await sealBlob(kt, b) : b, SK);   // 非公開・自分だけは、このテープの鍵をかけてから置く
@@ -1184,10 +1206,12 @@ async function sendTake(par, t, P, sc, w0, keep) {   // 1本の新しいテー�
   try {
     if (sc === "priv" && !par) rid = await newRoom();
     if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
-    if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
+    if (q) { const pk = q.pk; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
+    else if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!keep) throw new Error("x");
     const w = clean(w0, WMAX); if (w) o.w = w;
-    if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
+    if (par && q) { o.on = par.id; o.off = (q.off || []).filter(k => audioOf(par).some(a => a.id === k)); if (q.mx) o.mx = q.mx; }   // 順番待ち：しまったときの止め・調整のまま（1本にまとめるのは、次にふつうに送るとき）
+    else if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { throw e; }
   if (rid) await putBundle(rid, kid, kt);   // 鍵を束に入れてから、テープを送る
   return putIn(rid, KM, o, par ? [["e", par.id]] : [], kid, kt);
@@ -1233,7 +1257,7 @@ function openWho(pk, src = "") {
   const list = all.filter(it => it !== top && shown(it)).slice(0, 300), kb = LS.get("kbak", null);
   sh.dataset.back = back;
   sh.innerHTML = `<div class="sh" role="dialog" aria-label="${mine ? "あなた" : "プロフィール"}">
-    <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span>${mine ? "" : ib("more", "more", "ほかの操作", `data-pk="${pk}" aria-haspopup="menu"`)}</div>
+    <div class="bar">${ib("close", "back", "もどる")}<span class="sp"></span>${mine ? "" : ib("dots", "more", "ほかの操作", `data-pk="${pk}" aria-haspopup="menu"`)}</div>
     ${mine ? `<h2 class="tt">あなた</h2><div class="mef">
       <label class="pic" aria-label="アイコンの写真をえらぶ"><span id="picv">${face(pk, "fc big")}</span><span>写真をえらぶ</span><input type="file" id="pf" accept="image/*" hidden></label>
       <input id="mn" class="dw" maxlength="${NMAX}" placeholder="名前（本名でなくてよい）" aria-label="名前" value="${esc(w.n || "")}" autocomplete="off">
@@ -1348,7 +1372,7 @@ function dial(i, url, fails) {
   ws.onclose = () => { ws.ok = false; count(); if (net.ws[i] === ws) setTimeout(() => dial(i, url, fails + 1), Math.min(60, 2 ** (fails + 1)) * 1000); };
 }
 function publish(ev) { S.out.push(ev); LS.set("out", S.out); const s = JSON.stringify(["EVENT", ev]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} showNet(); }
-function showNet() { try { hint(); } catch (e) {} const d = $("net"); d.className = "dot" + (net.up ? (S.out.length ? " out" : " on") : ""); d.setAttribute("aria-label", !net.up ? "中継につないでいます" : S.out.length ? `送っています ${S.out.length}` : "つながっています"); }
+function showNet() { try { hint(); } catch (e) {} const d = $("net"); d.className = "dot" + (net.up ? (S.out.length || QN ? " out" : " on") : ""); d.setAttribute("aria-label", !net.up ? "中継につないでいます" : S.out.length ? `送っています ${S.out.length}` : "つながっています"); }
 let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
 
 
@@ -1373,6 +1397,7 @@ function openInfo(first) {   // ご案内（はじめて開いたときも、i �
     ${LEG("share", tf("<b>共有</b>：リンクを送る・音のファイルにする"))}
     ${LEG("chain", tf("<b>つなぐ</b>：ほかのテープと結ぶ"))}
     ${LEG("more", tf("<b>そのほか</b>：かくす・通報・消す"))}
+    <p class="sub">${tf("電波がなくても録れます。送れなかったテープは、つながったら順に送ります。")}</p>
     <p class="sub">${tf("ボタンを長押しすると、説明が出ます。右上の丸から名前とアイコンを決められます。パスキーで守ると、機種を変えても同じあなたで使えます。")}</p>
     <h3>だれが聞けるか</h3>
     <p class="sub">${tf("<b>公開</b>：だれでも聞けて、重ねられます<br><b>非公開</b>：リンクを受け取った人だけ<br><b>自分だけ</b>：あなただけ<br>非公開と自分だけは、この端末で鍵をかけてから送ります")}</p>
@@ -1427,7 +1452,7 @@ async function seedDemo() {
 // ---------- 操作 ----------
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]");
-  { const m = $("menu"); if (m && !e.target.closest("#menu") && !(b && b.dataset.act === "more")) m.remove(); }   // ･･･ の外を押したら閉じる
+  { const m = $("menu"); if (m && !e.target.closest("#menu") && !(b && b.dataset.act === "dots")) m.remove(); }   // ･･･ の外を押したら閉じる
   const op = e.target.closest("[data-open]"); if (op && !b) { openView(op.dataset.open); return; }
   if (!b) { if (e.target === $("sheet") && S.seen && !recState && !draft) close(); return; }
   const a = b.dataset.act, id = $("sheet").dataset.view;
@@ -1457,7 +1482,7 @@ document.addEventListener("click", async e => {
     else { const u = URL.createObjectURL(f), l = document.createElement("a"); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); if (a === "shsend") toast("送る画面が使えないので、保存しました"); } }
   else if (a === "del") { if (CUR) await delTape(CUR.id); }
   else if (a === "flag") { if (CUR) await flagTape(CUR.id); }
-  else if (a === "more") { const m = $("menu"); if (m) return m.remove(); if (recState) return; MOREPK = b.dataset.pk || ""; b.closest(".bar").insertAdjacentHTML("beforeend", moreMenu()); }
+  else if (a === "dots") { const m = $("menu"); if (m) return m.remove(); if (recState) return; MOREPK = b.dataset.pk || ""; b.closest(".bar").insertAdjacentHTML("beforeend", moreMenu()); }
   else if (a === "repp") await reportPerson(b.dataset.pk);
   else if (a === "hidep") { const pk = b.dataset.pk; if (!HEX.test(String(pk)) || pk === ME) return; if (S.hidep[pk]) delete S.hidep[pk]; else S.hidep[pk] = 1; LS.set("hidep", S.hidep); dirty = true; draw(); toast(S.hidep[pk] ? "✓ この人のテープをかくしました（この端末だけ）" : "✓ かくすのをやめました"); openWho(pk); }
   else if (a === "banp") { const pk = b.dataset.pk; if (isMod() && HEX.test(String(pk)) && pk !== ME) { await modToggle("ban", "p", pk); openWho(pk); } }
@@ -1487,7 +1512,7 @@ window.addEventListener("hashchange", () => { const h = location.hash.slice(1); 
 
 // ---------- 長押しで、そのボタンの短い説明 ----------
 const HELP = {new: "新しいテープ：押して、話す・歌う・弾く", rec: "ここから録る：いまの位置から、聞こえている声を流しながら録ります。途中なら、いっしょに。最後のあとなら、続きに", recstop: "止める", play: "聞く（いまの位置から）", stop: "止める",
-  retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", vsel: "この声の、止める・音量・響き（変えたまま録る・残すと、その聞こえ方の新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす", more: "ほかの操作：かくす・通報・消す",
+  retake: "録りなおす", post: "送る：元のテープ＋この声の、新しいテープになります", vsel: "この声の、止める・音量・響き（変えたまま録る・残すと、その聞こえ方の新しいテープに）", share: "共有：このテープのリンクを写す", hide: "かくす：自分の画面だけぼかす", dots: "ほかの操作：かくす・通報・消す",
   close: "もどる", up: "前のテープ", info: "しくみ", src: "1本にする前のテープへ", join: "つなぐ：このテープのあとに、ほかのテープがつづくように結びます（どちらのテープもそのまま）", keep: "残す：止めた声を外して、残りの声だけの新しいテープにします（録らずに）", joinpick: "このテープを、あとにつなぐ", me: "あなた：アイコン・名前・ほかのブラウザでも使う", pksave: "パスキーで守る：ほかのブラウザ・機種でも同じあなたに", pkrestore: "パスキーで戻る：前に使っていたあなたに", who: "プロフィール：この人が録ったテープ（この声が録られたテープがいちばん上）", saveme: "アイコンと名前をきめる"};
 let LPT = 0, LPX = null, LPDONE = false;
 function tip(el, t) { document.querySelectorAll(".tip").forEach(x => x.remove()); const r = el.getBoundingClientRect(), d = document.createElement("div"); d.className = "tip"; d.setAttribute("role", "tooltip"); d.textContent = t; document.body.appendChild(d);
@@ -1513,12 +1538,14 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   { const all = await loadAll(); syncFrom(all); for (const ev of all) await take(ev, true); prune(all); }
   for (const ev of S.out) await take(ev, true);
   draw(); showNet(); connect();
+  try { if ("serviceWorker" in navigator && (location.protocol === "https:" || T.sw)) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}   // 電波がなくても開けるように（アプリの画面と、聞いたテープの音を、この端末にしまう）
+  await qopen(); await qCount(); sendQ(); addEventListener("online", () => sendQ()); setInterval(() => { if (QN && navigator.onLine !== false) sendQ(); }, 30000);
   { const b = LS.get("kbak", null); if (b && now() - LS.get("kbakAt", 0) > 7 * 86400) { LS.set("kbakAt", now()); put(SK, KB, JSON.stringify(b), []); } }   // 無料の中継は古いものを消すことがあるので、ときどき置き直す
   if (!S.seen) { LINK0 = location.hash.slice(1); openInfo(true); }
   else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
+window.__recapp = {qAll: () => qAll(), sendQ: () => sendQ(), qn: () => QN, REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
 </script>
 </body>
 </html>

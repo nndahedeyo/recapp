@@ -5,7 +5,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), crypto
 const {chromium} = require("playwright");
 const ROOT = path.resolve(__dirname, "..");
 let bad = 0; const check = (l, c, x) => { if (!c) bad++; console.log((c ? "OK  " : "NG  ") + l + (x != null && x !== "" ? "（" + x + "）" : "")); };
-const pick = async (p, a) => { if (!(await p.isVisible(`#menu [data-act="${a}"]`))) await p.click('#sheet .bar [data-act="more"]'); await p.click(`#menu [data-act="${a}"]`); };   // ･･･ の中から選ぶ
+const pick = async (p, a) => { if (!(await p.isVisible(`#menu [data-act="${a}"]`))) await p.click('#sheet .bar [data-act="dots"]'); await p.click(`#menu [data-act="${a}"]`); };   // ･･･ の中から選ぶ
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (await fn()) return true; } catch (e) {} await sleep(100); } return false; }
 // 試しの音：和音とハイハット（いろいろな高さを含む、ふつうの曲に近い音）
@@ -388,7 +388,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     // 🗑 消す
     const go = async (p, v) => { await H(p, v => location.hash = v, v); await until(() => H(p, v => document.getElementById("sheet").dataset.view === v, v)); };
     await go(P1, c2);
-    await P1.click('#sheet .bar [data-act="more"]'); check("ほかの人のテープの ･･･ には、消すがない（かくす・通報はある）", await H(P1, () => !document.querySelector('#menu [data-act="del"]') && !!document.querySelector('#menu [data-act="hide"]'))); await P1.click('#sheet .bar [data-act="more"]');
+    await P1.click('#sheet .bar [data-act="dots"]'); check("ほかの人のテープの ･･･ には、消すがない（かくす・通報はある）", await H(P1, () => !document.querySelector('#menu [data-act="del"]') && !!document.querySelector('#menu [data-act="hide"]'))); await P1.click('#sheet .bar [data-act="dots"]');
     const fd = await H(P2, async c => Sig.signEvent({kind: 5, created_at: Math.floor(Date.now() / 1000), tags: [["t", "recapp-test"], ["e", c]], content: ""}, Sig.newKey()), c2); await H(P1, e => window.__take(e), fd);
     check("ほかの人が消すように頼んでも、消えない", await H(P1, c => window.__recapp.items.has(c), c2));
     await go(P1, pv); const pvx = await H(P1, v => window.__recapp.items.get(v).snd.x, pv);
@@ -516,6 +516,40 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("区切ったテープは、決めた長さを超えない", T3.slice(0, -1).every(t => t.d <= 2.05), JSON.stringify(T3.map(t => t.d)));
     check("区切りの前後で、すきまも重なりもほとんどない（0.15秒以内）", T3.slice(1).every((t, i) => Math.abs(t.o - (T3[i].o + T3[i].d * 1000)) <= 150), JSON.stringify(T3.map(t => [t.o, t.d])) + JSON.stringify(await H(G, () => window.__splits)));
   }
+  { // 送る順番待ち：置き場に置けないあいだも録音は止めず、区切りのテープと最後のテープを順番待ちに。つながったら古い順に、続きとして送る
+    const Q = await dev("Q", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
+    const mine = () => H(Q, () => [...window.__recapp.items.values()].filter(i => i.pk === window.__recapp.ME && i.snd).sort((a, b) => a.snd.o - b.snd.o).map(i => ({id: i.id, on: i.on || "", o: i.snd.o, d: i.snd.d})));
+    FAIL.on = true; FAIL.after = 0;
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]');
+    const q2 = await until(() => H(Q, () => window.__recapp.qn() >= 2), 40000);
+    check("順番待ち：置き場に置けなくても、録音は止まらず、区切りのテープが順番待ちにたまる", q2 && await H(Q, () => !!document.getElementById("mtr")) && (await mine()).length === 0, String(await H(Q, () => window.__recapp.qn())));
+    await sleep(600); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    const n0 = await H(Q, () => window.__recapp.qn()); await Q.click('#tp [data-act="post"]'); await until(() => H(Q, n => window.__recapp.qn() === n + 1, n0), 30000);
+    check("順番待ち：最後のテープも ✓ で順番待ちに入る（そう知らせる）", /送る順番待ちに入れました/.test(await H(Q, () => document.getElementById("toast").textContent)));
+    while (await Q.isVisible("#sheet")) await Q.click('[data-act="close"]');
+    check("順番待ち：一覧の上に「送る順番待ち n本」と出る", await H(Q, n => { const l = document.querySelector("#list .qline"); return !!l && l.textContent.includes(`送る順番待ち ${n}本`); }, n0 + 1));
+    await Q.reload(); await until(() => H(Q, () => !!window.__recapp && window.__recapp.qn() > 0), 15000);
+    check("順番待ち：開きなおしても、順番待ちは消えない（この端末にしまってある）", await H(Q, n => window.__recapp.qn() === n, n0 + 1));
+    FAIL.on = false; await H(Q, () => window.dispatchEvent(new Event("online")));
+    await until(async () => (await mine()).length === n0 + 1 && await H(Q, () => window.__recapp.qn() === 0), 60000);
+    const T = await mine();
+    check("順番待ち：つながったら、古い順に送り、それぞれ前のテープの続きになる", T.length === n0 + 1 && T.every((t, i) => i === 0 ? t.on === "" : t.on === T[i - 1].id), JSON.stringify(T));
+    check("順番待ち：区切りの前後で、すきまも重なりもほとんどない（0.15秒以内）", T.slice(1).every((t, i) => Math.abs(t.o - (T[i].o + T[i].d * 1000)) <= 150), JSON.stringify(T.map(t => [t.o, t.d])));
+    check("順番待ち：送り終わると、一覧の「送る順番待ち」は消える", await until(() => H(Q, () => { window.__recapp.draw(); return !document.querySelector("#list .qline"); })));
+    // ふつうの ✓ が送れなかったときも、順番待ちへ
+    FAIL.on = true; FAIL.after = 0; await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); while (await Q.isVisible("#sheet")) await Q.click('[data-act="close"]'); await Q.click('[data-act="new"]'); await recFor(Q, 900); await Q.click('#tp [data-act="post"]');
+    check("順番待ち：ふつうの ✓ が送れなかったときも、順番待ちに入れる（そう知らせる）", await until(() => H(Q, () => window.__recapp.qn() === 1 && /送れなかったので、送る順番待ちに入れました/.test(document.getElementById("toast").textContent)), 60000));
+    FAIL.on = false; await H(Q, () => window.dispatchEvent(new Event("online")));
+    check("順番待ち：つながったら送れる", await until(async () => (await mine()).length === n0 + 2 && await H(Q, () => window.__recapp.qn() === 0), 60000));
+  }
+  { // 電波がなくても開ける（アプリの画面をこの端末にしまう）
+    const W = await dev("W", false, "", () => { window.HAKABA_TEST = {sw: 1}; });
+    const ok = await until(() => H(W, () => navigator.serviceWorker && navigator.serviceWorker.ready.then(r => !!r.active)), 20000);
+    await W.reload(); await until(() => H(W, () => !!navigator.serviceWorker.controller), 15000);
+    await W.context().setOffline(true); let opened = false; try { await W.reload({timeout: 15000}); opened = await until(() => H(W, () => !!document.getElementById("list") && !!window.__recapp), 15000); } catch (e) {}
+    check("電波がなくても、アプリの画面が開く", ok && opened);
+    await W.context().setOffline(false);
+  }
   check("置き場には、2つ同時に置く（写しが2つ）・置く許可はどれも通る（この置き場あての server を書く）", badAuth.length === 0 && uploads.every(u0 => puts.length >= 2) && await H(A, () => [...window.__recapp.items.values()].filter(i => i.snd && i.pk === window.__recapp.ME).every(i => i.snd.m.length === 2)));
   check("置き場のほかに、外のサイトには何も読み込まない", outside.length === 0, outside.slice(0, 3).join(" "));
   check("記録は、このアプリの目印のついたものだけ", store.every(e => (e.tags || []).some(t => t[0] === "t" && t[1] === "recapp-test")));
@@ -571,7 +605,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     const F = await dev("F", false, "", cfg({repn: 2, repage: 0})), Fpk = await H(F, () => window.__recapp.ME);
     const G = await dev("G", false, "", cfg({repn: 2, repage: 0, mods: [Apk]}));
     await until(() => H(F, id => window.__recapp.items.has(id), v1)); await row(F, v1);
-    check("上の帯は ･･･ ひとつ（旗・目・ごみ箱のボタンはない）。･･･ に、かくすと通報", await H(F, () => !document.querySelector('#sheet .bar > [data-act="flag"], #sheet .bar > [data-act="hide"], #sheet .bar > [data-act="del"]') && !!document.querySelector('#sheet .bar [data-act="more"]')) && await (async () => { await F.click('#sheet .bar [data-act="more"]'); if (process.env.MENUSHOT) await F.screenshot({path: "/tmp/mn_tape.png"}); return H(F, () => /このテープをかくす/.test(document.getElementById("menu").textContent) && /このテープを通報する/.test(document.getElementById("menu").textContent)); })());
+    check("上の帯は ･･･ ひとつ（旗・目・ごみ箱のボタンはない）。･･･ に、かくすと通報", await H(F, () => !document.querySelector('#sheet .bar > [data-act="flag"], #sheet .bar > [data-act="hide"], #sheet .bar > [data-act="del"]') && !!document.querySelector('#sheet .bar [data-act="dots"]')) && await (async () => { await F.click('#sheet .bar [data-act="dots"]'); if (process.env.MENUSHOT) await F.screenshot({path: "/tmp/mn_tape.png"}); return H(F, () => /このテープをかくす/.test(document.getElementById("menu").textContent) && /このテープを通報する/.test(document.getElementById("menu").textContent)); })());
     const k0 = kx().length; await pick(F, "flag"); await sleep(400); if (process.env.MODSHOT) await F.screenshot({path: "/tmp/md_flag.png"});
     check("通報：1回押しただけでは出さない（もう一度押すと、と知らせる）", kx().length === k0 && /もう一度押すと、通報します/.test(await H(F, () => document.body.innerText)));
     await pick(F, "flag"); await until(() => kx().length === k0 + 1);
@@ -589,7 +623,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     // この人をかくす（手元だけ）
     const nF = store.filter(e => e.pubkey === Fpk).length;
     while (await F.isVisible("#sheet")) await F.click('[data-act="close"]'); await F.evaluate(pk => { document.body.insertAdjacentHTML("beforeend", `<button id="__w" data-act="who" data-pk="${pk}"></button>`); document.getElementById("__w").click(); document.getElementById("__w").remove(); }, Bpk);
-    check("この人をかくす：その人のプロフィールの ･･･ に、かくすと通報がある", await (async () => { await F.click('#sheet .bar [data-act="more"]'); if (process.env.MENUSHOT) await F.screenshot({path: "/tmp/mn_who.png"}); return H(F, () => !!document.querySelector('#menu [data-act="hidep"]') && !!document.querySelector('#menu [data-act="repp"]')); })());
+    check("この人をかくす：その人のプロフィールの ･･･ に、かくすと通報がある", await (async () => { await F.click('#sheet .bar [data-act="dots"]'); if (process.env.MENUSHOT) await F.screenshot({path: "/tmp/mn_who.png"}); return H(F, () => !!document.querySelector('#menu [data-act="hidep"]') && !!document.querySelector('#menu [data-act="repp"]')); })());
     await pick(F, "hidep"); await sleep(300); if (process.env.MODSHOT) await F.screenshot({path: "/tmp/md_who.png"});
     await until(() => H(F, id => window.__recapp.items.has(id), tB)); const bt = [tB];
     while (await F.isVisible("#sheet")) await F.click('[data-act="close"]');
@@ -603,14 +637,14 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("人を通報：1回押しただけでは出さない", kx().length === kp0 && /もう一度押すと、この人を通報します/.test(await H(F, () => document.getElementById("toast").textContent)));
     await pick(F, "repp"); await until(() => kx().length === kp0 + 1); const rp = kx().find(e => e.pubkey === Fpk && !e.tags.some(t => t[0] === "e"));
     check("人を通報：中継に出すのは、人の番号だけ（テープの番号なし）", !!rp && rp.content === "" && JSON.stringify(rp.tags.map(t => t[0]).sort()) === JSON.stringify(["p", "t"]) && rp.tags.some(t => t[0] === "p" && t[1] === Bpk), JSON.stringify(rp && rp.tags));
-    check("人を通報：･･･ では「通報ずみ」になり、もう押せない", await (async () => { await F.click('#sheet .bar [data-act="more"]'); return H(F, () => { const b = document.querySelector('#menu [data-act="repp"]'); return !!b && b.disabled && /通報ずみ/.test(b.textContent); }); })());
+    check("人を通報：･･･ では「通報ずみ」になり、もう押せない", await (async () => { await F.click('#sheet .bar [data-act="dots"]'); return H(F, () => { const b = document.querySelector('#menu [data-act="repp"]'); return !!b && b.disabled && /通報ずみ/.test(b.textContent); }); })());
     await until(() => H(G, pk => (window.__recapp.REPP.get(pk) || new Set()).size >= 1, Bpk));
     check("人を通報：ほかの端末にも、人への通報として届く", await H(G, ([pk, f]) => window.__recapp.REPP.get(pk).has(f), [Bpk, Fpk]));
     // 運営が外す（運営の鍵＝A）
     const M = await dev("M", false, "", `try { localStorage.setItem("recapp-test.sk", ${JSON.stringify(JSON.stringify(A_SK))}); } catch (e) {} ` + cfg({mods: [Apk]}));
     await until(() => H(M, id => window.__recapp.items.has(id), tB));
     await until(() => inList(G, tB));
-    await row(M, tB); await M.click('#sheet .bar [data-act="more"]'); check("運営：運営の鍵では、･･･ の通報が「公開棚から外す」になる", await H(M, () => /公開棚から外す（運営）/.test(document.querySelector('#menu [data-act="flag"]').textContent)));
+    await row(M, tB); await M.click('#sheet .bar [data-act="dots"]'); check("運営：運営の鍵では、･･･ の通報が「公開棚から外す」になる", await H(M, () => /公開棚から外す（運営）/.test(document.querySelector('#menu [data-act="flag"]').textContent)));
     await pick(M, "flag"); await until(() => store.some(e => e.kind === 34164 && e.pubkey === Apk));
     check("運営：外したテープは、ほかの人の一覧から消え、開こうとしても開かない", await until(() => H(G, id => !window.__recapp.shown(id), tB)) && !(await inList(G, tB)) && await (async () => { await H(G, id => location.hash = id, tB); await sleep(600); return await view(G) !== tB; })());
     check("運営：運営の鍵の端末には見えている（もどせる）", await inList(M, tB));

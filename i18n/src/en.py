@@ -99,7 +99,15 @@ T = {
 "もう一度押すと、このテープを消します": "Tap again to delete this tape",
 "もう一度押すと、この人を通報します（この人のテープはかくれます）": "Tap again to report this person (their tapes will be hidden)",
 "✓ この人を通報して、かくしました": "✓ Reported this person and hid them",
-"ほかの操作：かくす・通報・消す": "More actions: hide, report, delete"
+"ほかの操作：かくす・通報・消す": "More actions: hide, report, delete",
+"送る順番待ち {0}本（つながったら、順に送ります）": "{0} tapes waiting to send (they'll go out in order once you're connected)",
+"{0}分たったので、ここまでを1本のテープにしました。録音は続いています（つながったら順に送ります）": "{0} minutes reached, so everything up to here is now one tape. Still recording (it'll be sent in order once you're connected)",
+"✓ 順番待ちのテープを送りました（のこり {0}本）": "✓ Sent a waiting tape ({0} left)",
+"✓ 順番待ちのテープを送りました": "✓ Sent the waiting tape",
+"送る順番待ちに入れました。つながったら、順に送ります": "Added to the send queue. It'll go out in order once you're connected",
+"送れなかったので、送る順番待ちに入れました。つながったら、順に送ります": "Couldn't send, so it's in the send queue. It'll go out in order once you're connected",
+"⚠ 区切りまでの音を、しまえませんでした": "⚠ Couldn't keep the sound up to the split",
+"電波がなくても録れます。送れなかったテープは、つながったら順に送ります。": "You can record without a connection. Tapes that couldn't be sent go out in order once you're connected."
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],
