@@ -11,6 +11,6 @@ jobs:
     steps:
       - env: {U: "${{ inputs.url }}", W: "${{ inputs.words }}"}
         run: |
-          curl -sSL -D h.txt "$U" -o p.html; grep -i "^HTTP\|^location\|^last-modified\|^etag" h.txt
+          curl -sSL -D h.txt "$U" -o p.html; grep -i "^HTTP\|^location\|^last-modified\|^etag\|^age\|^x-cache\|^cache-control\|^x-served\|^date" h.txt
           echo "大きさ $(wc -c < p.html) 行 $(wc -l < p.html)"
           IFS='|'; for w in $W; do echo "$w: $(grep -o "$w" p.html | wc -l)"; done
