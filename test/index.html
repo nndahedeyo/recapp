@@ -457,7 +457,8 @@ function parseThing(ev, o, rid) {
   const mx = {}; if (on && o.mx && typeof o.mx === "object") for (const [k, v] of Object.entries(o.mx).slice(0, 40)) if ((HEX.test(k) || /^flat:[0-9a-f]{64}$/.test(k)) && Array.isArray(v)) mx[k] = [Math.round(clamp(v[0], 0, 2, 1) * 20) / 20, clamp(v[1], 0, 2, 0) | 0];   // 声ごとの音量（0〜2倍）と響き（0〜2）
   if (!snd && !(on && (off.length || flat || Object.keys(mx).length))) return null;
   if (rid) for (const r of [snd, flat]) if (r) r.k = o.__kt || ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）。テープごとの鍵があれば、それで
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
+  const up = on && Array.isArray(o.up) ? [...new Set(o.up.filter(x => HEX.test(String(x)) && x !== ev.id && x !== on))].slice(0, 12) : [];   // 元の元のテープ（近い順）：途中のテープが消されても、その前からたどれるように
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, up, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
 }
 // 署名の確かめ：画面を止めないよう裏側（verify.js）で。たくさん届いても順に。裏側が使えない・返事がないときは、ここで確かめる
 const VW = (() => { try { const s = document.querySelector('script[src$="sig.js"]'); if (!s || typeof Worker === "undefined" || new URL(s.src).origin !== location.origin) return null; const w = new Worker(VERIFY_URL); w.postMessage({sig: s.src}); return w; } catch (e) { return null; } })();
@@ -534,7 +535,12 @@ const tint = pk => pk ? `hsl(${colorOf(pk)} 45% 52%)` : "var(--sub)";
 
 // ---------- つながり（ひとつの決まり） ----------
 // 元のテープより前の日付のものは、元とみなさない
-const parentOf = it => { const p = it && it.on && items.get(it.on); return p && p.at <= it.at && p.id !== it.id && p.room === it.room ? p : null; };   // 元のテープとは同じ範囲だけ（公開のテープから非公開の声が見えたりしない）
+const parentOf = it => { const p = it && it.on && items.get(it.on); return p && p.at <= it.at && p.id !== it.id && p.room === it.room ? p : null; };
+const pastOf = it => {   // 元のテープが消されていたら、その前のテープ（消した人の声だけが抜け、ほかの人の声は残る）
+  const p = parentOf(it); if (p || !it || !it.on || items.has(it.on) || !DEL.has(it.on)) return p;
+  for (const u of it.up || []) { const a = items.get(u); if (a && a.at <= it.at && a.room === it.room) return a; if (!DEL.has(u)) return null; }   // 消されたものは飛ばす。まだ届いていないものの先へは行かない
+  return null;
+};   // 元のテープとは同じ範囲だけ（公開のテープから非公開の声が見えたりしない）
 let iver = 0, xver = -1, KIDS = new Map(), AU = new Map(), NEXT = new Map(), PREV = new Map();
 function index() {
   if (xver === iver) return; xver = iver; KIDS = new Map(); AU = new Map(); NEXT = new Map(); PREV = new Map();
@@ -547,9 +553,9 @@ const kidsOf = id => (index(), KIDS.get(id) || []);   // このテープから�
 const nextOf = id => (index(), NEXT.get(id) || []), prevOf = id => (index(), PREV.get(id) || []);   // このテープのあとにつづくテープ・前のテープ（つながり）
 function audioOf(it) {   // このテープの声（元のテープの声のうち外していないもの＋録った声）。前の声を1本にしたものがあれば、それより前はたどらない
   index(); if (AU.has(it.id)) return AU.get(it.id);
-  const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : parentOf(x), n++) st.push(x);
+  const st = []; for (let x = it, n = 0; x && n < 5000 && !AU.has(x.id); x = x.flat ? null : pastOf(x), n++) st.push(x);
   for (let i = st.length - 1; i >= 0; i--) {
-    const x = st[i], p = parentOf(x);
+    const x = st[i], p = pastOf(x);
     const base = x.flat ? [{snd: x.flat, g: 1, rv: 0, o: 0, id: "flat:" + x.id, pk: "", src: p ? p.id : "", fl: 1}] : p ? (AU.get(p.id) || []).filter(a => !x.off.includes(a.id)) : [];
     const mixed = base.map(a => x.mx[a.id] ? {...a, g: x.mx[a.id][0], rv: x.mx[a.id][1]} : a);   // このテープで決めた音量・響き
     AU.set(x.id, [...mixed, ...(x.snd ? [{snd: x.snd, g: 1, rv: 0, o: x.snd.o, id: x.id, pk: x.pk, w: x.w, src: x.id}] : [])]);
@@ -1210,6 +1216,7 @@ async function sendTake(par, t, P, sc, w0, keep, q = null) {   // 1本の新し�
     else if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!keep) throw new Error("x");
     const w = clean(w0, WMAX); if (w) o.w = w;
+    if (par) o.up = [par.on, ...(par.up || [])].filter(x => x && HEX.test(x)).slice(0, 12);   // 元の元：途中が消されても、その前の声は残せるように
     if (par && q) { o.on = par.id; o.off = (q.off || []).filter(k => audioOf(par).some(a => a.id === k)); if (q.mx) o.mx = q.mx; }   // 順番待ち：しまったときの止め・調整のまま（1本にまとめるのは、次にふつうに送るとき）
     else if (par) { o.on = par.id; o.off = [...mutes(par.id)]; const tw = [...tweaks(par.id)].filter(([k]) => !o.off.includes(k)); if (tw.length) o.mx = Object.fromEntries(tw); const ls = liveLs(); if (ls.length >= FLATN) { const f = await flatten(ls.map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))), r2 = await putSnd(f); o.flat = {...r2, d: f.d}; o.off = []; delete o.mx; } }
   } catch (e) { throw e; }

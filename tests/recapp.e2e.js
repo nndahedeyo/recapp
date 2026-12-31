@@ -571,7 +571,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("新しい分だけ取っても、たどる元のテープはそろう（声が欠けない）", miss);
     const n0 = await H(S2, () => window.__recapp.items.size);
     check("この端末の分を出しきったら、一覧の終わりに「…」（中継からさかのぼる）", await until(() => H(S2, () => { window.__recapp.draw(); return !!document.querySelector('#list [data-act="older"]'); }), 10000));
-    await S2.click('#list [data-act="older"]'); check("「…」で古いテープを取ってくる", await until(() => H(S2, n => window.__recapp.items.size > n, n0), 15000));
+    let grew = false; for (let k = 0; k < 4 && !grew; k++) { await S2.click('#list [data-act="older"]'); grew = await until(() => H(S2, n => window.__recapp.items.size > n, n0), 8000); }   // 1ページが消されたテープだけのこともある
+    check("「…」で古いテープを取ってくる", grew);
     // 3) いたずら：未来の時刻・にせの署名・大量のにせ記録
     const sk = Sig.newKey(), good = await Sig.signEvent({kind: 4160, created_at: nowS() + 7200, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "みらい"})}, sk);
     const forged = {...(await Sig.signEvent({kind: 4160, created_at: nowS() - 50, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "ほんもの"})}, sk)), content: JSON.stringify({v: 6, w: "すりかえ"})};
@@ -656,6 +657,21 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await H(M, pk => window.__recapp.modToggle("pass", "p", pk), Bpk);
     check("入口（pass）：運営が pass 一覧に足すと、その人の公開テープが出る", await until(() => inList(Q2, tB)));
     check("入口：切りかえを入れていない端末は、今までどおりだれのテープも出す", await inList(F, tB));
+  }
+  { // 途中のテープが消されても、その前の人の声は残る（消した人の声だけが抜ける）
+    const sim = p => H(p, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
+    const U1 = await dev("U1", false), U2 = await dev("U2", false), U3 = await dev("U3", false);
+    await sim(U1); await U1.click('[data-act="new"]'); await recFor(U1, 900); const t1 = await send(U1);
+    await until(() => H(U2, id => window.__recapp.items.has(id), t1)); await sim(U2); await row(U2, t1); await recFor(U2, 900); const t2 = await send(U2);
+    await until(() => H(U3, id => window.__recapp.items.has(id), t2)); await sim(U3); await row(U3, t2); await recFor(U3, 900); const t3 = await send(U3);
+    const vo = (p, id) => H(p, id => { const it = window.__recapp.items.get(id); return it ? window.__recapp.audioOf(it).map(a => a.id) : null; }, id);
+    check("重ねたテープは、元の元のテープを覚えている", await H(U3, ([a, b]) => JSON.stringify(window.__recapp.items.get(b).up) === JSON.stringify([a]), [t1, t3]));
+    check("消す前：3人の声がそろっている", JSON.stringify(await vo(U3, t3)) === JSON.stringify([t1, t2, t3]), JSON.stringify(await vo(U3, t3)));
+    while (await U2.isVisible("#sheet")) await U2.click('[data-act="close"]'); await H(U2, id => location.hash = id, t2); await until(() => H(U2, id => document.getElementById("sheet").dataset.view === id, t2)); await pick(U2, "del"); await pick(U2, "del");
+    await until(() => H(U3, id => !window.__recapp.items.has(id), t2), 20000);
+    check("途中のテープが消されると、消した人の声だけが抜け、その前の人の声は残る", JSON.stringify(await vo(U3, t3)) === JSON.stringify([t1, t3]), JSON.stringify(await vo(U3, t3)));
+    const U4 = await dev("U4", false); await until(() => H(U4, id => window.__recapp.items.has(id), t3), 20000);
+    check("あとから開いた端末でも同じ（消した人の声だけが抜ける）", await until(async () => JSON.stringify(await vo(U4, t3)) === JSON.stringify([t1, t3]), 15000), JSON.stringify(await vo(U4, t3)));
   }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
