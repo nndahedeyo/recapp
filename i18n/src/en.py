@@ -111,7 +111,18 @@ T = {
 "テープの名前を変える": "Rename this tape",
 "テープの名前": "Tape name",
 "決める": "Save",
-"✓ テープの名前を変えました": "✓ Renamed the tape"
+"✓ テープの名前を変えました": "✓ Renamed the tape",
+"公開範囲を変える": "Change who can listen",
+"いまの聞こえ方のまま、新しい範囲のテープに写し、元のテープは消します": "Copies the tape as you hear it now into the new setting, and deletes the original",
+"（いま）": "(now)",
+"ほかの人の声が入っているので、今より広くはできません（狭くするのはできます）": "Other people's voices are in it, so you can't make it more open (you can make it more closed)",
+"「{0}」に変えます。": "Change to “{0}”.",
+"公開していたものは、どこかに写しが残ることがあります。": "Anything that was public may still have copies somewhere.",
+"重ねてくれたテープからは、あなたの声が抜けます。": "Your voice will disappear from tapes others layered on it.",
+"変える": "Change",
+"写しています…": "Copying…",
+"⚠ 変えられませんでした（つながっているときに、もう一度）": "⚠ Couldn't change it (try again when you're connected)",
+"✓ 公開範囲を変えました（元のテープは消しました）": "✓ Changed who can listen (the original was deleted)"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

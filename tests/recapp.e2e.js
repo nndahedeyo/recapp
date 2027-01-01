@@ -698,6 +698,29 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await N1.reload(); await until(() => H(N1, id => !!window.__recapp && window.__recapp.items.has(id), tp), 15000);
     check("名前：非公開のテープも、開きなおしても新しい名前（自分の端末で開ける）", await until(async () => (await title(N1, tp)) === "ないしょの曲名", 15000));
   }
+  { // 公開範囲をあとから変える：いまの聞こえ方を新しい範囲に写し、元は消す。ほかの人の声が入っていれば、広げられない
+    const sim = p => H(p, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
+    const V1 = await dev("V1", false), V2 = await dev("V2", false);
+    const mineOf = (p, id) => H(p, id => { const h = window.__recapp, it = h.items.get(id); return it ? {room: it.room || "", self: it.room === h.SELF, t: h.titleOf(it), mixo: !!it.mixo, n: h.audioOf(it).length} : null; }, id);
+    const newest = async p => H(p, () => [...window.__recapp.items.values()].filter(i => i.pk === window.__recapp.ME).sort((a, b) => b.at - a.at || 0)[0].id);
+    const go = async (p, v) => { await p.click('#sheet .bar [data-act="dots"]'); await p.click('#menu [data-act="scope2"]'); await p.click(`#menu [data-act="scopeto"][data-v="${v}"]`); };
+    await sim(V1); await V1.click('[data-act="new"]'); await recFor(V1, 900); const tA = await send(V1);
+    await until(() => H(V2, id => window.__recapp.items.has(id), tA)); await sim(V2); await row(V2, tA); await recFor(V2, 900); const tB = await send(V2);
+    await V2.click('#sheet .bar [data-act="dots"]'); await V2.click('#menu [data-act="scope2"]');
+    check("範囲：自分のテープの ･･･ に「公開範囲を変える」、いまの範囲は選べない", await H(V2, () => { const b = document.querySelector('#menu [data-act="scopeto"][data-v="pub"]'); return !!b && b.disabled && !!document.querySelector('#menu [data-act="scopeto"][data-v="self"]:not([disabled])'); }));
+    await V2.click('#menu [data-act="scopeto"][data-v="self"]');
+    check("範囲：変える前に、写しが残ることがあると知らせる", /写しが残ることがあります/.test(await H(V2, () => document.getElementById("menu").textContent)));
+    const d0 = store.filter(e => e.kind === 5).length; await V2.click('#menu [data-act="scopego"]');
+    await until(() => H(V2, id => !window.__recapp.items.has(id), tB), 30000); const tB2 = await newest(V2), b2 = await mineOf(V2, tB2);
+    check("範囲：いまの聞こえ方のまま「自分だけ」の新しいテープになり、元のテープは消える", !!b2 && b2.self && b2.n === 1 && store.filter(e => e.kind === 5).length > d0 && store.some(e => e.kind === 5 && e.tags.some(t => t[0] === "e" && t[1] === tB)), JSON.stringify(b2));
+    check("範囲：ほかの人の声を写したテープには、その印が付く", b2 && b2.mixo);
+    const n0 = await H(V2, () => window.__recapp.items.size); await go(V2, "pub"); await sleep(500);
+    check("範囲：ほかの人の声が入っているテープは、今より広くできない", /今より広くはできません/.test(await H(V2, () => document.getElementById("toast").textContent)) && await H(V2, n => window.__recapp.items.size === n, n0) && await H(V2, id => window.__recapp.items.has(id), tB2));
+    await row(V1, tA); await go(V1, "priv"); await V1.click('#menu [data-act="scopego"]'); await until(() => H(V1, id => !window.__recapp.items.has(id), tA), 30000); const tA2 = await newest(V1), a2 = await mineOf(V1, tA2);
+    check("範囲：自分の声だけのテープは、狭くできる（非公開）", !!a2 && a2.room && !a2.self && !a2.mixo, JSON.stringify(a2));
+    await go(V1, "pub"); await V1.click('#menu [data-act="scopego"]'); await until(() => H(V1, id => !window.__recapp.items.has(id), tA2), 30000); const tA3 = await newest(V1), a3 = await mineOf(V1, tA3);
+    check("範囲：自分の声だけのテープは、また広くもできる（公開）", !!a3 && !a3.room, JSON.stringify(a3));
+  }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

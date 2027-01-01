@@ -63,6 +63,7 @@ h1 .tw{display:block;flex:none;width:128px;height:25px;margin-top:4px}h1 .tm{wid
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 32px);overflow:hidden}
 .menu button{all:unset;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:1.35;cursor:pointer;color:var(--ink)}
 .menu button+button{border-top:1px solid var(--line)}
+.menu .mnote{margin:0;padding:12px 16px 8px;font-size:13px;color:var(--sub);line-height:1.5}
 .menu .rn{padding:12px;display:flex;flex-direction:column;gap:10px}.menu .rn .dw{width:100%;box-sizing:border-box}.menu .rnb{display:flex;gap:8px;justify-content:flex-end}.menu .rnb button{border:1px solid var(--line);border-radius:999px;padding:8px 16px}.menu .rnb button.ok{background:var(--ink);color:var(--bg)}
 .menu button.warn{color:var(--rec)}
 .menu button.on{background:var(--recbg)}
@@ -460,7 +461,7 @@ function parseThing(ev, o, rid) {
   if (!snd && !(on && (off.length || flat || Object.keys(mx).length))) return null;
   if (rid) for (const r of [snd, flat]) if (r) r.k = o.__kt || ROOMS[rid].k;   // 鍵のかかった音（取ったあと、この端末で開く）。テープごとの鍵があれば、それで
   const up = on && Array.isArray(o.up) ? [...new Set(o.up.filter(x => HEX.test(String(x)) && x !== ev.id && x !== on))].slice(0, 12) : [];   // 元の元のテープ（近い順）：途中のテープが消されても、その前からたどれるように
-  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, up, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
+  return {id: ev.id, pk: ev.pubkey, at: ev.created_at, snd, on, off, flat, mx, up, mixo: o.mixo === 1, w: clean(o.w, WMAX), room: rid, kid: o.__kid || ""};
 }
 // 署名の確かめ：画面を止めないよう裏側（verify.js）で。たくさん届いても順に。裏側が使えない・返事がないときは、ここで確かめる
 const VW = (() => { try { const s = document.querySelector('script[src$="sig.js"]'); if (!s || typeof Worker === "undefined" || new URL(s.src).origin !== location.origin) return null; const w = new Worker(VERIFY_URL); w.postMessage({sig: s.src}); return w; } catch (e) { return null; } })();
@@ -942,6 +943,7 @@ function moreMenu() {   // ･･･ の中身：テープなら かくす・消
   if (it) {
     o.push(["hide", S.hide[it.id] ? "かくすのをやめる" : "このテープをかくす（自分の画面だけ）"]);
     if (rootOf(it).pk === ME) o.push(["rename", "テープの名前を変える"]);
+    if (it.pk === ME) o.push(["scope2", "公開範囲を変える"]);
     if (it.pk === ME) o.push(["del", "このテープを消す", "warn"]);
     else if (!it.room) o.push(isMod() ? ["flag", banned(it) ? "公開棚にもどす（運営）" : "公開棚から外す（運営）", "warn"] : ["flag", S.rep[it.id] ? "通報ずみ" : "このテープを通報する", "warn", !!S.rep[it.id]]);
   } else if (HEX.test(pk) && pk !== ME) {
@@ -971,12 +973,23 @@ async function modToggle(d, k, x) {   // 運営の一覧に足す・外す（い
   if (s.has(x)) s.delete(x); else s.add(x);
   await put(SK, KD, "", [["d", d], ...[...e].map(v => ["e", v]), ...[...p].map(v => ["p", v])], Math.max(now(), (o.at || 0) + 1));
 }
-async function delTape(id) {   // 🗑 消す（自分のテープだけ）：中継に消すように頼み（NIP-09）、置き場に音を消すように頼み、画面から外す
+const RANK = {self: 0, priv: 1, pub: 2}, wider = (a, b) => RANK[b] > RANK[a];
+const onlyMine = t => audioOf(t).every(x => x.pk === ME && !String(x.id).startsWith("flat:") && !(items.get(x.id) || {}).mixo);   // 自分の声だけか（1本にまとめたもの・ほかの人の声を写したものは、自分の声だけとみなさない）
+async function changeScope(v) {   // 公開範囲を変える：いまの聞こえ方を1本にして新しい範囲のはじめのテープとして出し、元のテープは消す（広げるのは自分の声だけのとき）
+  const old = CUR; if (!old || old.pk !== ME || !(v in SCOPES) || v === scopeOf(old) || SENDING) return;
+  if (wider(scopeOf(old), v) && !onlyMine(old)) return toast("ほかの人の声が入っているので、今より広くはできません（狭くするのはできます）");
+  SENDING = true; toast("写しています…"); let ev;
+  try { const f = await flatten(liveLs().map(a => ({snd: a.snd, g: a.g, rv: a.rv || 0, o: a.o}))); ev = await sendTake(null, null, 0, v, titleOf(old), false, {pk: {...f, o: f.o || 0}, off: [], mx: null, mixo: !onlyMine(old)}); }
+  catch (e) { SENDING = false; return toast("⚠ 変えられませんでした（つながっているときに、もう一度）"); }
+  await delTape(old.id, true).catch(() => {}); SENDING = false; dirty = true; draw(); openView(ev.id); toast("✓ 公開範囲を変えました（元のテープは消しました）");
+}
+async function delTape(id, force) {   // 🗑 消す（自分のテープだけ）：中継に消すように頼み（NIP-09）、置き場に音を消すように頼み、画面から外す
   const it = items.get(id); if (!it || it.pk !== ME) return;
-  if (DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度押すと、このテープを消します"); }
+  if (!force && DELARM !== id) { DELARM = id; clearTimeout(DELT); DELT = setTimeout(() => { DELARM = ""; const b = document.querySelector('[data-act="del"]'); if (b) b.classList.remove("on"); }, 5000); const b = document.querySelector('[data-act="del"]'); if (b) b.classList.add("on"); return toast("もう一度押すと、このテープを消します"); }
   DELARM = ""; const refs = [it.snd, it.flat].flatMap(refsOf);
   if (it.kid) await putBundle(it.room, null, null, it.kid);   // 鍵を捨てる（束から外して差しかえる）：中継が消すのを断っても、もう開けない
   await put(SK, 5, "", [["e", id], ["k", String(KM)]]);
+  if (force) { unstore(refs).catch(() => 0); return; }
   close(); const n = await unstore(refs).catch(() => 0);
   toast(it.kid ? "🗑 消しました（このテープの鍵を捨てたので、残っていても、もうだれも開けません）" : `🗑 消しました（中継と置き場${refs.length ? `${n ? "" : "（返事なし）"}` : ""}に、消すように頼みました）`);
 }
@@ -1220,7 +1233,7 @@ async function sendTake(par, t, P, sc, w0, keep, q = null) {   // 1本の新し�
   try {
     if (sc === "priv" && !par) rid = await newRoom();
     if (rid) { kt = Sig.hex(crypto.getRandomValues(new Uint8Array(32))); kid = Sig.hex(crypto.getRandomValues(new Uint8Array(16))); }
-    if (q) { const pk = q.pk; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
+    if (q) { const pk = q.pk; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; if (q.mixo) o.mixo = 1; }   // mixo：1本にした中に、ほかの人の声が入っている（あとで広げられないように）
     else if (t) { const pk = t.pcm ? (await t.pk || await packTake(t)) : t.chs ? (await t.pk || await packPcm(t.chs, t.sr, t.d).then(p => ({...p, o: 0, d: t.d}))) : {blob: t.blob, o: 0, d: t.d}; o.snd = {...await putSnd(pk), d: pk.d, o: Math.round(P * 1000) + pk.o, t: (pk.blob || pk.pieces[0]).type}; }
     else if (!keep) throw new Error("x");
     const w = clean(w0, WMAX); if (w) o.w = w;
@@ -1501,6 +1514,12 @@ document.addEventListener("click", async e => {
   else if (a === "repp") await reportPerson(b.dataset.pk);
   else if (a === "rename") { const m = $("menu"); if (!m || !CUR || rootOf(CUR).pk !== ME) return; m.innerHTML = `<div class="rn"><input id="rn" class="dw" maxlength="${WMAX}" placeholder="テープの名前" aria-label="テープの名前" enterkeyhint="done" value="${esc(titleOf(CUR))}" autocomplete="off"><div class="rnb"><button type="button" data-act="rnno">やめる</button><button type="button" data-act="rnok" class="ok">決める</button></div></div>`; const i = $("rn"); i.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const k = document.querySelector('[data-act="rnok"]'); if (k) k.click(); } }; i.focus(); i.select(); }
   else if (a === "rnno") { const m = $("menu"); if (m) m.remove(); }
+  else if (a === "scope2") { const m = $("menu"); if (!m || !CUR || CUR.pk !== ME) return; const cur = scopeOf(CUR);
+    m.innerHTML = `<p class="mnote">${tf("いまの聞こえ方のまま、新しい範囲のテープに写し、元のテープは消します")}</p>${Object.entries(SCOPES).map(([k, n]) => `<button type="button" data-act="scopeto" data-v="${k}"${k === cur ? " disabled" : ""}>${n}${k === cur ? `<small>${tf("（いま）")}</small>` : ""}</button>`).join("")}`; }
+  else if (a === "scopeto") { const m = $("menu"), v = b.dataset.v; if (!m || !CUR || CUR.pk !== ME || !(v in SCOPES) || v === scopeOf(CUR)) return;
+    if (wider(scopeOf(CUR), v) && !onlyMine(CUR)) { m.remove(); return toast("ほかの人の声が入っているので、今より広くはできません（狭くするのはできます）"); }
+    m.innerHTML = `<p class="mnote">${tf("「{0}」に変えます。", t(SCOPES[v]))}${CUR.room ? "" : tf("公開していたものは、どこかに写しが残ることがあります。")}${kidsOf(CUR.id).length ? tf("重ねてくれたテープからは、あなたの声が抜けます。") : ""}</p><div class="rnb" style="padding:0 12px 12px"><button type="button" data-act="rnno">やめる</button><button type="button" data-act="scopego" data-v="${v}" class="ok">変える</button></div>`; }
+  else if (a === "scopego") { const m = $("menu"), v = b.dataset.v; if (m) m.remove(); await changeScope(v); }
   else if (a === "rnok") { const x = CUR && rootOf(CUR), i = $("rn"); if (!x || x.pk !== ME || !i) return; const w = clean(i.value, WMAX); $("menu").remove(); if (w === titleOf(x)) return;
     const kt = x.kid ? keyOfTape(ME, x.room, x.kid) : ""; await putIn(x.room, KN, {v: 6, of: x.id, w}, [["e", x.id]], x.kid, kt); dirty = true; draw(); openView(CUR.id); toast("✓ テープの名前を変えました"); }
   else if (a === "hidep") { const pk = b.dataset.pk; if (!HEX.test(String(pk)) || pk === ME) return; if (S.hidep[pk]) delete S.hidep[pk]; else S.hidep[pk] = 1; LS.set("hidep", S.hidep); dirty = true; draw(); toast(S.hidep[pk] ? "✓ この人のテープをかくしました（この端末だけ）" : "✓ かくすのをやめました"); openWho(pk); }
@@ -1564,7 +1583,7 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {titleOf, qAll: () => qAll(), sendQ: () => sendQ(), qn: () => QN, REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
+window.__recapp = {get SELF() { return SELF; }, titleOf, qAll: () => qAll(), sendQ: () => sendQ(), qn: () => QN, REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
 </script>
 </body>
 </html>
