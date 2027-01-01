@@ -1148,7 +1148,7 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
   else if (IMPORTING) el.innerHTML = `<div class="tim" aria-label="ファイルから取り出しています">…</div>`;
   else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
-  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
+  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}${!CUR ? `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.w || "")}">` : rootOf(CUR).pk === ME && !draft.move ? `<input id="dn" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.name ?? titleOf(CUR))}">` : `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">`}${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
   else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
@@ -1211,12 +1211,17 @@ async function postLink() {   // ⛓ つなぐ：このテープのあとに、�
   await putIn(CUR.room, KL, {v: 6, a: CUR.id, b: draft.link}, [["e", CUR.id], ["e", draft.link]]);
   SENDING = false; draft = null; LINKED = true; dirty = true; draw(); drawTape(); drawRec(); toast("⛓ つなぎました");
 }
+async function renameRoot(base, name) {   // 送るときに、自分が作ったはじめのテープの名前を変える（名前の記録。電波がなければ、あとで送る）
+  const x = base && rootOf(base); if (!x || x.pk !== ME || name == null) return; const w = clean(name, WMAX); if (w === titleOf(x)) return;
+  const kt = x.kid ? keyOfTape(ME, x.room, x.kid) : ""; await putIn(x.room, KN, {v: 6, of: x.id, w}, [["e", x.id]], x.kid, kt).catch(() => {});
+}
 async function post() {
   if (draft && draft.link) return postLink();   // ✓ 送る：元のテープ＋この声（またはつないだテープ）の、新しいテープを1本（裏で、ずれ合わせ・差し引き・雑音消し・前の声が多ければ1本に）
   if (!hasDraft() || recState || SENDING) return; SENDING = true; drawRec();
   if (SPLITP) await SPLITP;   // 10分の区切りをしまっているところなら、それを待つ（続きの親になる）
   const sc = CUR ? scopeOf(CUR) : draft.scope || "pub", has = !!(draft.snd);
   if (ACTIVE && QRES[ACTIVE]) { const n = items.get(QRES[ACTIVE]); if (n) CUR = n; ACTIVE = 0; }   // 区切りのテープがもう送れていれば、その続きとしてふつうに送る
+  const base = CUR, nm = draft.name; await renameRoot(base, nm);
   const queue = async (ref, msg) => { try { await enqueue(draft.snd, draft.P, sc, draft.w, ref); } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); } SENDING = false; draft = null; ACTIVE = 0; drawTape(); drawRec(); toast(msg); };
   if (ACTIVE && has) return queue({onq: ACTIVE}, "送る順番待ちに入れました。つながったら、順に送ります");   // 区切りのテープがまだ順番待ち：その続きとして並べる
   let ev; try { ev = await sendTake(CUR, draft.snd, draft.P, sc, draft.w, draft.keep); }
@@ -1492,7 +1497,7 @@ document.addEventListener("click", async e => {
   else if (a === "pkrestore") { b.disabled = true; try { const r = await passkeyRestore(); if (r === false) toast("✓ もう、そのあなたです"); else { toast("✓ 前のあなたに戻りました"); setTimeout(() => location.reload(), 600); } } catch (x) { if (x && x.name !== "NotAllowedError" && x.name !== "AbortError") toast("⚠ " + (x.message || "戻せませんでした")); } finally { b.disabled = false; } }
   else if (a === "saveme") { b.disabled = true; try { await saveMe(); } finally { b.disabled = false; } }
 });
-document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value;
+document.addEventListener("input", e => { if (e.target.id === "dw" && draft) draft.w = e.target.value; if (e.target.id === "dn" && draft) draft.name = e.target.value;
   if (e.target.id === "vg" && CUR && VSEL) { const t = tweaks(CUR.id).get(VSEL), a0 = curLs().find(v => v.id === VSEL) || {}; setTweak(VSEL, +e.target.value / 100, t ? t[1] : a0.rv || 0); $("vgv").textContent = e.target.value + "%"; if (!!$("tp").querySelector('[data-act="keep"]') !== changed()) drawRec(); } });
 // 上の帯：さわった位置へ（聞いているときは、そこから聞きなおす）
 let SCRUB = false; const scrubTo = x => { const r = $("ruler").getBoundingClientRect(), D = +$("lanes").dataset.d || 1; setPH(Math.max(0, Math.min(1, (x - r.left) / r.width)) * D); };
