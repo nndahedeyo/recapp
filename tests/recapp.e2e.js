@@ -464,8 +464,11 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await I.click('#shp [data-act="file"]'); check("選ぶと、板が閉じてファイルを選ぶ画面になる", await H(I, () => window.__fiClicked === 1 && document.getElementById("shp").hidden));
     const u0 = uploads.length; await I.setInputFiles("#fi", "/tmp/rc_in.wav");
     check("音のファイルを入れると、左右のまま取り込み、✓ 送るが出る（「取り込みました」）", await until(() => H(I, () => !!document.querySelector('#tp [data-act="post"]') && /取り込みました/.test(document.getElementById("hint").textContent) && window.__lastImport.C === 2 && Math.abs(window.__lastImport.d - 5) < .2), 20000), JSON.stringify(await H(I, () => window.__lastImport)));
+    check("ファイルを入れた画面でも、そのまま名前を決められる（テープの名前の欄）", await H(I, () => { const i = document.getElementById("dw"); return !!i && /テープの名前/.test(i.placeholder); }));
+    await I.fill("#dw", "入れた曲");
     await I.click('#tp [data-act="play"]'); check("送る前に ▶ で聞ける", await until(() => H(I, () => window.__recapp.play()), 8000)); await I.click('#tp [data-act="stop"]');
     const iv = await send(I), ie = JSON.parse(store.find(e => e.id === iv).content);
+    check("入れたテープは、決めた名前になる", ie.w === "入れた曲");
     const och = b => { const i = b.indexOf("OpusHead"); return i < 0 ? 0 : b[i + 9]; };
     check("送ると、長いので切れ端に刻み、どの切れ端も左右2つの音のまま", ie.snd.c && ie.snd.c.length === 3 && ie.snd.c.every(c => och(blobs.get(c.x).body) === 2), JSON.stringify(ie.snd));
     await H(I, () => window.__recapp.setPH(1)); await I.setInputFiles("#fi", "/tmp/rc_in.webm");
@@ -571,7 +574,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("新しい分だけ取っても、たどる元のテープはそろう（声が欠けない）", miss);
     const n0 = await H(S2, () => window.__recapp.items.size);
     check("この端末の分を出しきったら、一覧の終わりに「…」（中継からさかのぼる）", await until(() => H(S2, () => { window.__recapp.draw(); return !!document.querySelector('#list [data-act="older"]'); }), 10000));
-    let grew = false; for (let k = 0; k < 4 && !grew; k++) { await S2.click('#list [data-act="older"]'); grew = await until(() => H(S2, n => window.__recapp.items.size > n, n0), 8000); }   // 1ページが消されたテープだけのこともある
+    let grew = false; for (let k = 0; k < 12 && !grew; k++) { await S2.click('#list [data-act="older"]'); grew = await until(() => H(S2, n => window.__recapp.items.size > n, n0), 5000); }   // 1ページ（試験では3本）が、もう持っているテープや消されたテープだけのこともある
     check("「…」で古いテープを取ってくる", grew);
     // 3) いたずら：未来の時刻・にせの署名・大量のにせ記録
     const sk = Sig.newKey(), good = await Sig.signEvent({kind: 4160, created_at: nowS() + 7200, tags: [["t", NSX]], content: JSON.stringify({v: 6, w: "みらい"})}, sk);
@@ -720,6 +723,22 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("範囲：自分の声だけのテープは、狭くできる（非公開）", !!a2 && a2.room && !a2.self && !a2.mixo, JSON.stringify(a2));
     await go(V1, "pub"); await V1.click('#menu [data-act="scopego"]'); await until(() => H(V1, id => !window.__recapp.items.has(id), tA2), 30000); const tA3 = await newest(V1), a3 = await mineOf(V1, tA3);
     check("範囲：自分の声だけのテープは、また広くもできる（公開）", !!a3 && !a3.room, JSON.stringify(a3));
+  }
+  { // 録った画面で名前を決める：新しいテープは名前の欄。自分が作ったテープに重ねるときも名前を変えられる。ほかの人のテープには「ひと言」
+    const sim = p => H(p, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
+    const W1 = await dev("W1", false), W2 = await dev("W2", false);
+    const title = (p, id) => H(p, id => { const h = window.__recapp, it = h.items.get(id); return it ? h.titleOf(it) : null; }, id);
+    await sim(W1); await W1.click('[data-act="new"]'); await W1.click('[data-act="rec"]'); await until(() => H(W1, () => !!document.getElementById("mtr"))); await sleep(900); await W1.click('[data-act="recstop"]'); await until(() => H(W1, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    check("名前：録り終えた画面に「テープの名前」の欄（新しいテープ）", await H(W1, () => { const i = document.getElementById("dw"); return !!i && /テープの名前/.test(i.placeholder); }));
+    await W1.fill("#dw", "朝の声"); const w1 = await send(W1);
+    check("名前：決めた名前のテープになる", (await title(W1, w1)) === "朝の声");
+    await W1.click('[data-act="rec"]'); await until(() => H(W1, () => !!document.getElementById("mtr"))); await sleep(900); await W1.click('[data-act="recstop"]'); await until(() => H(W1, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    check("名前：自分が作ったテープに重ねるときは、いまの名前が入った名前の欄", await H(W1, () => { const i = document.getElementById("dn"); return !!i && i.value === "朝の声" && !document.getElementById("dw"); }));
+    await W1.fill("#dn", "朝の声（完成）"); const w2 = await send(W1);
+    check("名前：重ねて送ると、はじめのテープごと新しい名前になる", await until(async () => (await title(W1, w1)) === "朝の声（完成）" && (await title(W1, w2)) === "朝の声（完成）"));
+    await until(() => H(W2, id => window.__recapp.items.has(id), w2)); await sim(W2); await row(W2, w2); await W2.click('[data-act="rec"]'); await until(() => H(W2, () => !!document.getElementById("mtr"))); await sleep(900); await W2.click('[data-act="recstop"]'); await until(() => H(W2, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    check("名前：ほかの人のテープに重ねるときは、名前ではなく「ひと言」の欄", await H(W2, () => { const i = document.getElementById("dw"); return !!i && /ひと言/.test(i.placeholder) && !document.getElementById("dn"); }));
+    await W2.click('#tp [data-act="retake"]');
   }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;

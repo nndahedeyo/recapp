@@ -122,7 +122,8 @@ T = {
 "変える": "Change",
 "写しています…": "Copying…",
 "⚠ 変えられませんでした（つながっているときに、もう一度）": "⚠ Couldn't change it (try again when you're connected)",
-"✓ 公開範囲を変えました（元のテープは消しました）": "✓ Changed who can listen (the original was deleted)"
+"✓ 公開範囲を変えました（元のテープは消しました）": "✓ Changed who can listen (the original was deleted)",
+"テープの名前（なくてもよい）": "Tape name (optional)"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],
