@@ -63,6 +63,7 @@ h1 .tw{display:block;flex:none;width:128px;height:25px;margin-top:4px}h1 .tm{wid
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:6;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);display:flex;flex-direction:column;min-width:230px;max-width:calc(100vw - 32px);overflow:hidden}
 .menu button{all:unset;box-sizing:border-box;padding:13px 16px;font-size:15px;line-height:1.35;cursor:pointer;color:var(--ink)}
 .menu button+button{border-top:1px solid var(--line)}
+.menu .rn{padding:12px;display:flex;flex-direction:column;gap:10px}.menu .rn .dw{width:100%;box-sizing:border-box}.menu .rnb{display:flex;gap:8px;justify-content:flex-end}.menu .rnb button{border:1px solid var(--line);border-radius:999px;padding:8px 16px}.menu .rnb button.ok{background:var(--ink);color:var(--bg)}
 .menu button.warn{color:var(--rec)}
 .menu button.on{background:var(--recbg)}
 .menu button:disabled{color:var(--sub);cursor:default}
@@ -262,7 +263,8 @@ const KX = 1984, KD = 34164;   // KX：通報（NIP-56）。KD：運営の一覧
 const MODS = T.mods || ["aa60b1f20315b93486075619e9a9980f7a2b58c55de092b03da8d9f252503fdf"];   // nnda（運用版・tapechat.nnda.app）   // 運営の鍵（公開の番号）。空のあいだは、運営の一覧はだれのものも使わない
 const GATE = T.gate || "off";   // 入口の切りかえ："off"＝だれでも公開できる／"pass"＝運営の pass 一覧の人（と自分）の公開テープだけ出す
 const REPN = T.repn ?? 3, REPAGE = (T.repage ?? 3) * 86400;   // 通報が3人（使いはじめて3日より前からいる人）からたまったら、たたむ
-const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163;   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
+const KM = 4160, KP = 14160, KB = 14161, KL = 4162, KR = 4163, KK = 34163, KN = 4164;   // KN：テープの名前を変える（はじめのテープを作った人だけ。いちばん新しいもの）
+   // KK：テープの鍵の束（書いた人ごと・範囲ごとに1つ。差しかえると、外した鍵は中継からも消える）   // KR：非公開の鍵の控え（自分だけの鍵で封をして、ほかの端末でも開けるように）   // テープ・名前とアイコン・パスキーで封をしたかぎ                                 // テープ
 const VERIFY_URL = "verify.js";   // 署名を裏側で確かめる（同じ場所の verify.js）
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];   // 中継（同時に全部へ送る）。専用の中継（relay/）を置いたら、ここに足すだけでよい
 const STORES = ["https://blossom.nostr.build", "https://blossom.band", "https://nostr.download", "https://cdn.nostrcheck.me", "https://blossom.primal.net"];   // 置き場（2つに同時に置く。だめなら次の2つへ）
@@ -390,7 +392,7 @@ async function putIn(rid, kind, o, tags, kid, kt) {   // 範囲があれば、�
 }
 const scopeOf = it => !it || !it.room ? "pub" : it.room === SELF ? "self" : "priv";
 const SCOPES = {pub: "公開", priv: "非公開", self: "自分だけ"};
-function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR, KK], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
+function subRooms() { const r = Object.keys(ROOMS); if (!r.length || typeof net === "undefined") return; const q = JSON.stringify(["REQ", "rm", {kinds: [KM, KL, KR, KK, KN], "#z": r, limit: 500}]); for (const w of net.ws) if (w && w.ok) try { w.send(q); } catch (e) {} }
 let db = null;
 function idb() { return new Promise(ok => { try { const o = indexedDB.open(NS, 4); o.onupgradeneeded = () => { if (o.result.objectStoreNames.contains("ev")) o.result.deleteObjectStore("ev"); o.result.createObjectStore("ev"); }; o.onsuccess = () => { db = o.result; ok(); }; o.onerror = () => ok(); } catch (e) { ok(); } }); }
 function unkeep(id) { if (!db) return; try { db.transaction("ev", "readwrite").objectStore("ev").delete(id); } catch (e) {} }
@@ -432,7 +434,7 @@ function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { co
 // つながり（別の記録）：{v:6, a:テープ, b:テープ}＝「a のあとに b がつづく」。テープの中身は変えず、別のテープとして結ぶ
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き」。ほかのテープをつなぐと、元のテープのあとにそのテープが続く
 // 名前：{v:6, n:名前, c:色(0-359), i:{u,x,m}アイコンの写真}（1人1つ。いちばん新しいものだけ使う）
-const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map(), DEL = new Map();   // DEL：消すように頼まれた記録（印 → 頼んだ人）
+const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map(), DEL = new Map(), NAMES = new Map();   // NAMES：テープ:書いた人 → 変えた名前   // DEL：消すように頼まれた記録（印 → 頼んだ人）
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
 const clean = (s, n) => String(s || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, n);
 function blobRef(s, needD) {   // 置き場の中身への指し示し（https・指紋・長さ）
@@ -470,7 +472,7 @@ function verifyEv(ev) {
 }
 async function take(ev, mine) {
   if (!ev || typeof ev.id !== "string" || seen.has(ev.id) || LOCKID.has(ev.id)) return false;
-  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5 && ev.kind !== KX && ev.kind !== KD) return false;
+  if (ev.kind !== KM && ev.kind !== KP && ev.kind !== KL && ev.kind !== KR && ev.kind !== KK && ev.kind !== 5 && ev.kind !== KX && ev.kind !== KD && ev.kind !== KN) return false;
   if (!(ev.tags || []).some(t => t[0] === "t" && t[1] === NS)) return false;
   if (ev.created_at > now() + 600) return false;
   if (!mine && !(await verifyEv(ev))) return false;   // 署名と合わない記録は使わない
@@ -499,7 +501,7 @@ async function take(ev, mine) {
   if ((ev.kind === KR || ev.kind === KK) && !rid) return false;
   if (rid && !ROOMS[rid]) { if (LOCKID.size < 3000 && !seen.has(ev.id)) { LOCKID.add(ev.id); if (!LOCKED.has(rid)) LOCKED.set(rid, []); LOCKED.get(rid).push(ev); } return false; }   // 鍵のない範囲：開かずに取っておく（リンクで鍵が届いたら開く）
   let o; try { o = JSON.parse(ev.content); } catch (e) { seen.add(ev.id); return false; }
-  if (rid && o && typeof o.y === "string" && (ev.kind === KM || ev.kind === KL)) {   // テープごとの鍵：束から鍵を取って開く（まだ届いていなければ、届くまで取っておく）
+  if (rid && o && typeof o.y === "string" && (ev.kind === KM || ev.kind === KL || ev.kind === KN)) {   // テープごとの鍵：束から鍵を取って開く（まだ届いていなければ、届くまで取っておく）
     const kid = String(o.k || ""), kt = /^[0-9a-f]{32}$/.test(kid) ? keyOfTape(ev.pubkey, rid, kid) : null;
     if (kt === null) { seen.add(ev.id); return false; } if (!kt) { if (PENDK.size < 3000) PENDK.set(bkey(ev.pubkey, rid) + ":" + kid, ev); return false; }
     seen.add(ev.id); try { o = {...JSON.parse(await openTextK(kt, o.y, ev.pubkey)), __kid: kid, __kt: kt}; } catch (e) { return false; }
@@ -519,6 +521,10 @@ async function take(ev, mine) {
     const old = WHO.get(ev.pubkey); if (old && old.at >= ev.created_at) return false;
     WHO.set(ev.pubkey, {n: clean(o.n, NMAX), c: Number.isInteger(o.c) && o.c >= 0 && o.c < 360 ? o.c : null, i: o.i ? blobRef(o.i, false) : null, at: ev.created_at});
     keep(ev); dirty = true; iver++; redrawOpen(); return true;
+  }
+  if (ev.kind === KN) {   // テープの名前：そのテープごとに、いちばん新しいもの（作った人のものかは、出すときに確かめる）
+    if (!HEX.test(String(o.of || ""))) return false; const k = o.of + ":" + ev.pubkey, old = NAMES.get(k); if (old && (old.at > ev.created_at || (old.at === ev.created_at && old.id <= ev.id))) return false;
+    NAMES.set(k, {id: ev.id, at: ev.created_at, w: clean(o.w, WMAX)}); if (old) unkeep(old.id); keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
   if (ev.kind === KL) {   // つながり：同じ2本は1つだけ（先のもの）
     if (!HEX.test(String(o.a || "")) || !HEX.test(String(o.b || "")) || o.a === o.b) return false;
@@ -561,7 +567,8 @@ function audioOf(it) {   // このテープの声（元のテープの声のう�
   }
   return AU.get(it.id) || [];
 }
-function titleOf(it) { let x = it; for (let n = 0, p; n < 5000 && (p = parentOf(x)); n++) x = p; return x.w || ""; }   // テープの名前＝はじめの声のひと言
+const rootOf = it => { let x = it; for (let n = 0, p; n < 5000 && (p = parentOf(x)); n++) x = p; return x; };
+function titleOf(it) { const x = rootOf(it), r = NAMES.get(x.id + ":" + x.pk); return r ? r.w : x.w || ""; }   // テープの名前＝はじめの声のひと言（作った人が変えていれば、その名前）
 const peopleOf = ls => [...new Set(ls.map(a => a.pk).filter(Boolean))];
 const endOf = ls => Math.max(0, ...ls.map(a => a.o / 1000 + (a.snd.d || 0)));   // テープの長さ（秒）
 const hue = s => parseInt((s || "000000").slice(0, 6), 16) % 360;
@@ -933,6 +940,7 @@ function moreMenu() {   // ･･･ の中身：テープなら かくす・消
   const it = CUR, pk = it ? "" : MOREPK, o = [];
   if (it) {
     o.push(["hide", S.hide[it.id] ? "かくすのをやめる" : "このテープをかくす（自分の画面だけ）"]);
+    if (rootOf(it).pk === ME) o.push(["rename", "テープの名前を変える"]);
     if (it.pk === ME) o.push(["del", "このテープを消す", "warn"]);
     else if (!it.room) o.push(isMod() ? ["flag", banned(it) ? "公開棚にもどす（運営）" : "公開棚から外す（運営）", "warn"] : ["flag", S.rep[it.id] ? "通報ずみ" : "このテープを通報する", "warn", !!S.rep[it.id]]);
   } else if (HEX.test(pk) && pk !== ME) {
@@ -1361,7 +1369,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL, KN], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -1448,6 +1456,10 @@ document.addEventListener("click", async e => {
   else if (a === "flag") { if (CUR) await flagTape(CUR.id); }
   else if (a === "dots") { const m = $("menu"); if (m) return m.remove(); if (recState) return; MOREPK = b.dataset.pk || ""; b.closest(".bar").insertAdjacentHTML("beforeend", moreMenu()); }
   else if (a === "repp") await reportPerson(b.dataset.pk);
+  else if (a === "rename") { const m = $("menu"); if (!m || !CUR || rootOf(CUR).pk !== ME) return; m.innerHTML = `<div class="rn"><input id="rn" class="dw" maxlength="${WMAX}" placeholder="テープの名前" aria-label="テープの名前" enterkeyhint="done" value="${esc(titleOf(CUR))}" autocomplete="off"><div class="rnb"><button type="button" data-act="rnno">やめる</button><button type="button" data-act="rnok" class="ok">決める</button></div></div>`; const i = $("rn"); i.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); const k = document.querySelector('[data-act="rnok"]'); if (k) k.click(); } }; i.focus(); i.select(); }
+  else if (a === "rnno") { const m = $("menu"); if (m) m.remove(); }
+  else if (a === "rnok") { const x = CUR && rootOf(CUR), i = $("rn"); if (!x || x.pk !== ME || !i) return; const w = clean(i.value, WMAX); $("menu").remove(); if (w === titleOf(x)) return;
+    const kt = x.kid ? keyOfTape(ME, x.room, x.kid) : ""; await putIn(x.room, KN, {v: 6, of: x.id, w}, [["e", x.id]], x.kid, kt); dirty = true; draw(); openView(CUR.id); toast("✓ テープの名前を変えました"); }
   else if (a === "hidep") { const pk = b.dataset.pk; if (!HEX.test(String(pk)) || pk === ME) return; if (S.hidep[pk]) delete S.hidep[pk]; else S.hidep[pk] = 1; LS.set("hidep", S.hidep); dirty = true; draw(); toast(S.hidep[pk] ? "✓ この人のテープをかくしました（この端末だけ）" : "✓ かくすのをやめました"); openWho(pk); }
   else if (a === "banp") { const pk = b.dataset.pk; if (isMod() && HEX.test(String(pk)) && pk !== ME) { await modToggle("ban", "p", pk); openWho(pk); } }
   else if (a === "hide") { if (S.hide[id]) delete S.hide[id]; else S.hide[id] = 1; LS.set("hide", S.hide); dirty = true; draw(); openView(id); }
@@ -1507,7 +1519,7 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
   else openLink(location.hash.slice(1));
 })();
 window.__take = ev => take(ev);   // 試験で、中継から届いたのと同じ道で入れる
-window.__recapp = {qAll: () => qAll(), sendQ: () => sendQ(), qn: () => QN, REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
+window.__recapp = {titleOf, qAll: () => qAll(), sendQ: () => sendQ(), qn: () => QN, REP, REPP, MODL, modToggle, shown: id => shown(items.get(id)), folded: id => folded(items.get(id)), ac, render: async (id, sr = 48000) => { const ls = pieces(audioOf(items.get(id)).map(a => ({snd: a.snd, g: 1, o: a.o}))), bs = await Promise.all(ls.map(l => bufOf(l.snd))), ps = ls.map((l, i) => ({b: bs[i], g: 1, o: l.o, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})); return (await mixDown(ps, sr, 1, Math.ceil(spanOf(ps) * sr))).getChannelData(0); }, playing: () => playing.length, play: () => !!PLAY, ME, who: pk => WHO.get(pk), nextOf, prevOf, draft: () => draft, items, net, S, audioOf, kidsOf, parentOf, mutes, ph: () => PH, setPH: v => { setPH(v); drawRec(); }, draw: () => { dirty = true; draw(); }, SYNC, vw: () => !!VW, cached: () => loadAll().then(a => a.map(e => e.id)), older};
 </script>
 </body>
 </html>

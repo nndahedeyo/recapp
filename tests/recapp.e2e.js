@@ -498,7 +498,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   }
   { // はじめての人がリンクから来ると：注意を読んで「はじめる」を押せば、そのテープが開き、そのまま ● で録れる（登録はいらない）
     const N = await dev("N", true, "#" + v1);
-    check("リンクから来たはじめての人にも、まず注意が出る", /18歳未満/.test(await N.textContent("#sheet")));
+    check("リンクから来たはじめての人にも、まず注意が出る", await until(() => H(N, () => /18歳未満/.test(document.getElementById("sheet").textContent)), 10000));
     await N.click('[data-act="first"]');
     check("「はじめる」で、リンクのテープがそのまま開き、● で録れる", await until(() => H(N, v => document.getElementById("sheet").dataset.view === v && !!document.querySelector('#tp [data-act="rec"]') && location.hash === "#" + v, v1)));
   }
