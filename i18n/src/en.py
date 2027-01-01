@@ -107,7 +107,11 @@ T = {
 "送る順番待ちに入れました。つながったら、順に送ります": "Added to the send queue. It'll go out in order once you're connected",
 "送れなかったので、送る順番待ちに入れました。つながったら、順に送ります": "Couldn't send, so it's in the send queue. It'll go out in order once you're connected",
 "⚠ 区切りまでの音を、しまえませんでした": "⚠ Couldn't keep the sound up to the split",
-"電波がなくても録れます。送れなかったテープは、つながったら順に送ります。": "You can record without a connection. Tapes that couldn't be sent go out in order once you're connected."
+"電波がなくても録れます。送れなかったテープは、つながったら順に送ります。": "You can record without a connection. Tapes that couldn't be sent go out in order once you're connected.",
+"テープの名前を変える": "Rename this tape",
+"テープの名前": "Tape name",
+"決める": "Save",
+"✓ テープの名前を変えました": "✓ Renamed the tape"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

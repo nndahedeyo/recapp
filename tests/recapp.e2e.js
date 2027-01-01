@@ -673,6 +673,31 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     const U4 = await dev("U4", false); await until(() => H(U4, id => window.__recapp.items.has(id), t3), 20000);
     check("あとから開いた端末でも同じ（消した人の声だけが抜ける）", await until(async () => JSON.stringify(await vo(U4, t3)) === JSON.stringify([t1, t3]), 15000), JSON.stringify(await vo(U4, t3)));
   }
+  { // テープの名前を変える：はじめのテープを作った人だけ。非公開なら名前にも鍵
+    const sim = p => H(p, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1});
+    const N1 = await dev("N1", false), N2 = await dev("N2", false);
+    await sim(N1); await N1.click('[data-act="new"]'); await recFor(N1, 900); const t = await send(N1);
+    const title = (p, id) => H(p, id => { const h = window.__recapp, it = h.items.get(id); return it ? h.titleOf(it) : null; }, id);
+    await N1.click('#sheet .bar [data-act="dots"]');
+    check("名前：自分のはじめのテープの ･･･ に「テープの名前を変える」", await H(N1, () => !!document.querySelector('#menu [data-act="rename"]')));
+    await N1.click('#menu [data-act="rename"]'); await N1.fill("#rn", "夜の散歩"); if (process.env.RNSHOT) await N1.screenshot({path: "/tmp/rn.png"}); await N1.click('#menu [data-act="rnok"]');
+    await until(() => store.some(e => e.kind === 4164 && JSON.parse(e.content).of === t));
+    const kn = store.find(e => e.kind === 4164 && JSON.parse(e.content).of === t);
+    check("名前：変えると、名前を変える記録を出す（テープと新しい名前だけ）", JSON.parse(kn.content).w === "夜の散歩" && kn.tags.some(x => x[0] === "e" && x[1] === t));
+    check("名前：自分の画面でも、すぐ新しい名前", await until(() => H(N1, () => /夜の散歩/.test(document.querySelector("#sheet").textContent))));
+    await until(() => H(N2, id => window.__recapp.items.has(id), t)); await row(N2, t);
+    check("名前：ほかの人にも新しい名前で見える", await until(async () => (await title(N2, t)) === "夜の散歩", 15000) && /夜の散歩/.test(await H(N2, () => document.querySelector("#sheet").textContent)));
+    await N2.click('#sheet .bar [data-act="dots"]');
+    check("名前：ほかの人のテープでは、名前を変えられない", await H(N2, () => !document.querySelector('#menu [data-act="rename"]'))); await N2.click('#sheet .bar [data-act="dots"]');
+    await sim(N2); await recFor(N2, 900); const t2 = await send(N2);
+    check("名前：重ねたテープも、はじめのテープの新しい名前で出る", await until(async () => (await title(N2, t2)) === "夜の散歩"));
+    // 非公開のテープの名前には鍵
+    while (await N1.isVisible("#sheet")) await N1.click('[data-act="close"]'); await N1.click('[data-act="new"]'); await recFor(N1, 900); await N1.click('#tp [data-act="scope"][data-v="priv"]'); const tp = await send(N1);
+    await N1.click('#sheet .bar [data-act="dots"]'); await N1.click('#menu [data-act="rename"]'); await N1.fill("#rn", "ないしょの曲名"); await N1.click('#menu [data-act="rnok"]');
+    check("名前：非公開のテープの名前は、鍵のかかった文字だけ（名前も、どのテープかも読めない）", await until(() => store.some(e => e.kind === 4164 && e.tags.some(x => x[0] === "z"))) && store.filter(e => e.kind === 4164 && e.tags.some(x => x[0] === "z")).every(e => !/ないしょ|"of"/.test(e.content) && !e.tags.some(x => x[0] === "e")));
+    await N1.reload(); await until(() => H(N1, id => !!window.__recapp && window.__recapp.items.has(id), tp), 15000);
+    check("名前：非公開のテープも、開きなおしても新しい名前（自分の端末で開ける）", await until(async () => (await title(N1, tp)) === "ないしょの曲名", 15000));
+  }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
