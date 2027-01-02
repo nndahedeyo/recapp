@@ -510,7 +510,7 @@ async function take(ev, mine) {
   let o; try { o = JSON.parse(ev.content); } catch (e) { seen.add(ev.id); return false; }
   if (rid && o && typeof o.y === "string" && (ev.kind === KM || ev.kind === KL || ev.kind === KN)) {   // テープごとの鍵：束から鍵を取って開く（まだ届いていなければ、届くまで取っておく）
     const kid = String(o.k || ""), kt = /^[0-9a-f]{32}$/.test(kid) ? keyOfTape(ev.pubkey, rid, kid) : null;
-    if (kt === null) { seen.add(ev.id); return false; } if (!kt) { if (PENDK.size < 3000) PENDK.set(bkey(ev.pubkey, rid) + ":" + kid, ev); return false; }
+    if (kt === null) { seen.add(ev.id); return false; } if (!kt) { const pk = bkey(ev.pubkey, rid) + ":" + kid, q = PENDK.get(pk) || []; if (PENDK.size < 3000 && q.length < 500 && !q.some(x => x.id === ev.id)) { q.push(ev); PENDK.set(pk, q); } return false; }   // 同じ鍵のテープと名前の記録が、どちらも待てるように（1つだけだと、あとのものが先のものを消していた）
     seen.add(ev.id); try { o = {...JSON.parse(await openTextK(kt, o.y, ev.pubkey)), __kid: kid, __kt: kt}; } catch (e) { return false; }
   } else { seen.add(ev.id); if (rid) try { o = JSON.parse(await openText(rid, String(o.z || ""), ev.pubkey)); } catch (e) { return false; } }
   if (!o || o.v !== 6) return false;
@@ -520,7 +520,7 @@ async function take(ev, mine) {
     const keys = new Map(); if (o.keys && typeof o.keys === "object") for (const [k, v] of Object.entries(o.keys).slice(0, 3000)) if (/^[0-9a-f]{32}$/.test(k) && HEX.test(String(v))) keys.set(k, v);
     BUND.set(b, {at: ev.created_at, id: ev.id, keys}); if (old) unkeep(old.id); keep(ev);
     let n = 0; for (const [id, it] of items) if (it.kid && it.pk === ev.pubkey && it.room === rid && !keys.has(it.kid)) { items.delete(id); unkeep(id); n++; }
-    for (const kid of keys.keys()) { const pk = b + ":" + kid, e = PENDK.get(pk); if (e) { PENDK.delete(pk); await take(e, true); } }
+    for (const kid of keys.keys()) { const pk = b + ":" + kid, q = PENDK.get(pk); if (q) { PENDK.delete(pk); for (const e of q.sort((x, y) => (y.kind === KN) - (x.kind === KN))) await take(e, true); } }   // 名前の記録を先に（テープが開いた時点で、もう新しい名前）
     if (n) { iver++; dirty = true; if (CUR && !items.has(CUR.id)) close(); } later(); return true;
   }
   if (ev.kind === KR) { if (ev.pubkey !== ME || rid !== SELF || !HEX.test(String(o.k || ""))) return false; keep(ev); await addRoom(o.k, false, true); return true; }   // 自分の非公開の鍵の控え
@@ -539,7 +539,7 @@ async function take(ev, mine) {
     LINKS.set(k, {id: ev.id, pk: ev.pubkey, at: ev.created_at, a: o.a, b: o.b, room: rid}); keep(ev); dirty = true; iver++; redrawOpen(); return true;
   }
   const it = parseThing(ev, o, rid); if (!it) return false; items.set(it.id, it); iver++;
-  keep(ev); dirty = true; if (WANT && ev.id.startsWith(WANT) && items.has(ev.id)) { WANT = ""; openView(ev.id); } return true;
+  keep(ev); dirty = true; if (WANT && ev.id.startsWith(WANT) && items.has(ev.id)) { WANT = ""; openSoon(ev.id); } return true;
 }
 const colorOf = pk => { const w = pk && WHO.get(pk); return w && w.c != null ? w.c : hue(pk); };
 const nameOf = pk => { const w = pk && WHO.get(pk); return w ? w.n : ""; };
@@ -591,6 +591,7 @@ function namesOf(pks, n = 6) { const s = pks.slice(0, n).map(pk => face(pk)).joi
 
 // ---------- 一覧 ----------
 let dirty = true, Q = "", LIMIT = 300, WANT = "";
+function openSoon(id) { const w = NAMEW - Date.now(); if (w > 0) setTimeout(() => openSoon(id), Math.min(w, 150)); else if (items.has(id)) openView(id); }   // リンクのテープ：名前の記録がそろってから開く（古い名前を一瞬出さない）
 function rowHTML(it, act = "") {
   const ls = audioOf(it), k = kidsOf(it.id).length, pks = peopleOf(ls), t = titleOf(it);
   return `<button class="row${folded(it) ? " hid" : ""}" ${act ? `data-act="${act}" data-id="${it.id}"` : `data-open="${it.id}"`}><span class="lane">${lanesSVG(ls)}${nextOf(it.id).length || prevOf(it.id).length ? `<i class="lch" aria-label="ほかのテープとつながっている">${P.chain}</i>` : ""}${it.room ? `<i class="lck" aria-label="${SCOPES[scopeOf(it)]}">${P.lock}</i>` : ""}</span>
@@ -1395,7 +1396,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); if (!ws.nmd) NAMEW = Math.max(NAMEW, Date.now() + 1500); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL, KN], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); if (!ws.nmd) { ws.nw = new Set(["lnk", ...(Object.keys(ROOMS).length ? ["rm"] : [])]); NAMEW = Math.max(NAMEW, Date.now() + 3000); }   /* 公開の名前（lnk）と、非公開のテープ・名前（rm）がそろうまで */ ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL, KN], "#t": [NS], limit: 2000, ...since(KL)}]));   /* 名前の記録を先にたずねる（テープより先に届き、古い名前を出さない） */ ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -1406,7 +1407,7 @@ function dial(i, url, fails) {
       if (pg.got >= PGN * 0.8 && pg.n < cap) { pg.n++; pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: pg.min - 1, limit: PGN, ...(pg.old || WANT ? {} : pg.s || {})}])); }
       else { if (pg.old) { pg.old = false; OLD.busy = Math.max(0, OLD.busy - 1); if (pg.got === 0 && !OLD.busy) OLD.done = true; dirty = true; later(); }
  } }
-    else if (d[0] === "EOSE" && d[1] === "lnk") { ws.nmd = true; NAMEW = 0; later(); }
+    else if (d[0] === "EOSE" && (d[1] === "lnk" || d[1] === "rm") && !ws.nmd && ws.nw) { ws.nw.delete(d[1]); if (!ws.nw.size) { ws.nmd = true; NAMEW = 0; later(); } }
     else if (d[0] === "EOSE" && d[1] === "need") { ws.send(JSON.stringify(["CLOSE", "need"])); need(); }
     else if (d[0] === "OK" && d[2] === true) { const n = S.out.length; S.out = S.out.filter(e => e.id !== d[1]); if (S.out.length !== n) { LS.set("out", S.out); showNet(); } }
   };
@@ -1543,7 +1544,7 @@ async function openLink(h) {   // #テープ または #テープ-鍵（非公�
 }
 (async () => {
   await idb(); try { SELF = await addRoom(await selfKey(), true); } catch (e) {}
-  { const all = await loadAll(); syncFrom(all); for (const ev of all) await take(ev, true); prune(all); }
+  { const all = await loadAll(); syncFrom(all); all.sort((x, y) => (y.kind === KK) - (x.kind === KK)); for (const ev of all) await take(ev, true); prune(all); }   // 鍵の束を先に（非公開のテープと名前の記録が、待たずにすぐ開く）
   for (const ev of S.out) await take(ev, true);
   draw(); showNet(); connect();
   try { if ("serviceWorker" in navigator && (location.protocol === "https:" || T.sw)) navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {}   // 電波がなくても開けるように（アプリの画面と、聞いたテープの音を、この端末にしまう）

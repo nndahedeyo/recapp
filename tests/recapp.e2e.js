@@ -117,6 +117,38 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const view = p => H(p, () => document.getElementById("sheet").dataset.view);
   const recFor = async (p, ms) => { await p.click('[data-act="rec"]'); await until(() => H(p, () => !!document.getElementById("mtr"))); await sleep(ms); await p.click('[data-act="recstop"]'); await until(() => H(p, () => !!document.querySelector('[data-act="post"]')), 30000); };
   const send = async p => { const n = await H(p, () => window.__recapp.items.size); await p.click('[data-act="post"]'); await until(() => H(p, n => window.__recapp.items.size === n + 1 && !!document.querySelector('[data-act="rec"]'), n), 30000); return view(p); };
+  const nameFlash = async () => {
+  { // 名前を変えたテープ：はじめて開く端末でも、開きなおしても、古い名前が一瞬も出ない（名前の記録が遅れて届いても）
+    const Y1 = await dev("Y1", false); await H(Y1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Y1.click('[data-act="new"]'); await recFor(Y1, 900); await Y1.fill("#dw", "旧い名前"); const y = await send(Y1);
+    await Y1.click('#sheet .bar [data-act="dots"]'); await Y1.click('#menu [data-act="rename"]'); await Y1.fill("#rn", "新しい名前"); await Y1.click('#menu [data-act="rnok"]');
+    await until(() => store.some(e => e.kind === 4164 && JSON.parse(e.content).w === "新しい名前"));
+    const watch = () => { window.__oldSeen = 0; new MutationObserver(() => { const l = document.getElementById("list"), s = document.getElementById("sheet"); if ((l && /旧い(名前|秘密)/.test(l.textContent)) || (s && !s.hidden && /旧い(名前|秘密)/.test(s.querySelector(".tt") ? s.querySelector(".tt").textContent : ""))) { window.__oldSeen++; (window.__oldTxt = window.__oldTxt || []).push(Math.round(performance.now()) + " " + (l ? l.textContent.slice(0, 60) : "") + " | " + (s && s.querySelector(".tt") ? s.querySelector(".tt").textContent : "")); } }).observe(document, {subtree: true, childList: true, characterData: true}); };
+    RELAY.lag = {lnk: 900};
+    const Y2 = await dev("Y2", false, "", watch); await until(() => H(Y2, id => window.__recapp.items.has(id), y), 15000); await sleep(1500);
+    check("名前：はじめて開く端末で、名前の記録が遅れて届いても、古い名前が一瞬も出ない", await H(Y2, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y2, () => document.getElementById("list").textContent)));
+    await Y1.context().addInitScript(watch); await Y1.reload(); await Y1.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(1500);
+    check("名前：開きなおしても、古い名前が一瞬も出ない", await H(Y1, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y1, () => document.getElementById("list").textContent)));
+    RELAY.lag = null;
+    // 非公開のテープ：テープと名前の記録は同じ鍵。鍵の束より先に届いても、どちらも待って開く（前は、あとのものが先のものを消していた）
+    while (await Y1.isVisible("#sheet")) await Y1.click('[data-act="close"]');
+    await H(Y1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Y1.click('[data-act="new"]'); await recFor(Y1, 900); await Y1.click('#tp [data-act="scope"][data-v="priv"]'); await Y1.fill("#dw", "旧い秘密"); const yp = await send(Y1);
+    await Y1.click('#sheet .bar [data-act="dots"]'); await Y1.click('#menu [data-act="rename"]'); await Y1.fill("#rn", "新しい秘密"); await Y1.click('#menu [data-act="rnok"]');
+    await Y1.evaluate(() => { window.__sh = ""; navigator.share = async o => { window.__sh = o.url; }; }); await Y1.click('[data-act="share"]'); await Y1.click('#shp [data-act="shlink"]'); const ylink = await H(Y1, () => window.__sh);
+    await until(() => store.filter(e => e.kind === 4164).length >= 2); await sleep(500);
+    const Y3 = await dev("Y3", false, "#" + ylink.split("#")[1], watch);
+    check("名前：非公開のテープをリンクで初めて開いても、古い名前が一瞬も出ない", await until(() => H(Y3, v => window.__recapp.items.has(v) && window.__recapp.titleOf(window.__recapp.items.get(v)) === "新しい秘密", yp), 15000) && await H(Y3, () => window.__oldSeen) === 0, JSON.stringify(await H(Y3, () => window.__oldTxt)));
+    { // 届く順がいちばん悪いとき（名前の記録 → テープ → 鍵の束）でも、テープが開いたときにはもう新しい名前
+      RELAY.lag = {rm: 60000}; const Y4 = await dev("Y4", false, "#" + ylink.split("#")[1], watch); RELAY.lag = null;
+      const zt = e => (e.tags || []).some(t => t[0] === "z"), kn = store.filter(e => e.kind === 4164 && zt(e)).sort((a, b) => b.created_at - a.created_at)[0], km = store.find(e => e.id === yp), kk = store.filter(e => e.kind === 34163 && zt(e)).sort((a, b) => b.created_at - a.created_at);
+      for (const e of [kn, km, ...kk]) await H(Y4, e => window.__take(e), e); await sleep(1500);
+      check("名前：非公開のテープと名前の記録が、鍵の束より先に届いても、新しい名前で開く（一瞬も古い名前が出ない）", await H(Y4, v => window.__recapp.items.has(v) && window.__recapp.titleOf(window.__recapp.items.get(v)) === "新しい秘密", yp) && await H(Y4, () => window.__oldSeen) === 0, JSON.stringify(await H(Y4, v => [window.__recapp.items.has(v), window.__recapp.items.has(v) && window.__recapp.titleOf(window.__recapp.items.get(v)), window.__oldTxt], yp)));
+    }
+    let bad = 0; for (let k = 0; k < 4; k++) { await Y1.reload(); await Y1.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(1200); bad += await H(Y1, v => window.__oldSeen + (window.__recapp.titleOf(window.__recapp.items.get(v)) === "新しい秘密" ? 0 : 1), yp); }
+    check("名前：非公開のテープも、何度開きなおしても古い名前が一瞬も出ない", bad === 0, String(bad));
+    await row(Y1, y); check("名前：はじめの声の名札も、新しい名前", await H(Y1, () => /新しい名前/.test(document.getElementById("lanes").textContent) && !/旧い名前/.test(document.getElementById("lanes").textContent)));
+  }
+  };
+  if (process.env.ONLY === "name") { await nameFlash(); await b.close(); srv.close(); console.log(bad ? `NG ${bad} 件` : "すべて OK"); process.exit(bad ? 1 : 0); }
   const A = await dev("A", true); const A_SK = await H(A, () => JSON.parse(localStorage.getItem("recapp-test.sk")));
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /残ることがあります/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
   check("ご案内は、使い方を「聞く・録る・送る」の順に書く（途中なら いっしょに・最後のあとなら 続き・長押し）・だれが聞けるか・気をつけること", await H(A, () => { const t = document.getElementById("sheet").textContent; return /聞く.*録る.*送る/s.test(t) && /公開.*非公開.*自分だけ/s.test(t) && /いっしょに/.test(t) && /続き/.test(t) && /長押し/.test(t); }));
@@ -751,19 +783,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await H(X, () => document.querySelector('[data-act="info"]') && document.querySelector('[data-act="info"]').click()); await X.waitForSelector(".sh.info");
     check("ご案内：聞く・録る・送る・共有・つなぐ・前のテープ・そのほか の絵が、画面のボタンと同じ", await H(X, () => { const g = [...document.querySelectorAll(".info p > .ib svg")].map(x => x.innerHTML); return g.length === 7 && new Set(g).size === 7; }) && /名前や公開範囲を変える/.test(await H(X, () => document.querySelector(".info").textContent)) && !/よければ ✓/.test(await H(X, () => document.querySelector(".info").textContent)));
   }
-  { // 名前を変えたテープ：はじめて開く端末でも、開きなおしても、古い名前が一瞬も出ない（名前の記録が遅れて届いても）
-    const Y1 = await dev("Y1", false); await H(Y1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Y1.click('[data-act="new"]'); await recFor(Y1, 900); await Y1.fill("#dw", "旧い名前"); const y = await send(Y1);
-    await Y1.click('#sheet .bar [data-act="dots"]'); await Y1.click('#menu [data-act="rename"]'); await Y1.fill("#rn", "新しい名前"); await Y1.click('#menu [data-act="rnok"]');
-    await until(() => store.some(e => e.kind === 4164 && JSON.parse(e.content).w === "新しい名前"));
-    const watch = () => { window.__oldSeen = 0; new MutationObserver(() => { const l = document.getElementById("list"), s = document.getElementById("sheet"); if ((l && /旧い名前/.test(l.textContent)) || (s && !s.hidden && /旧い名前/.test(s.querySelector(".tt") ? s.querySelector(".tt").textContent : ""))) window.__oldSeen++; }).observe(document, {subtree: true, childList: true, characterData: true}); };
-    RELAY.lag = {lnk: 900};
-    const Y2 = await dev("Y2", false, "", watch); await until(() => H(Y2, id => window.__recapp.items.has(id), y), 15000); await sleep(1500);
-    check("名前：はじめて開く端末で、名前の記録が遅れて届いても、古い名前が一瞬も出ない", await H(Y2, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y2, () => document.getElementById("list").textContent)));
-    await Y1.context().addInitScript(watch); await Y1.reload(); await Y1.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(1500);
-    check("名前：開きなおしても、古い名前が一瞬も出ない", await H(Y1, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y1, () => document.getElementById("list").textContent)));
-    RELAY.lag = null;
-    await row(Y1, y); check("名前：はじめの声の名札も、新しい名前", await H(Y1, () => /新しい名前/.test(document.getElementById("lanes").textContent) && !/旧い名前/.test(document.getElementById("lanes").textContent)));
-  }
+  await nameFlash();
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
