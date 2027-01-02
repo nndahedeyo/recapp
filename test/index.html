@@ -189,6 +189,7 @@ button,label.ib,[role=button]{-webkit-touch-callout:none;-webkit-user-select:non
 .tape{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:6px}
 .strip{position:relative;display:grid;gap:4px}
 .ruler{height:22px;border-radius:8px;cursor:pointer;touch-action:none;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 10%),var(--bg)}
+.ic{display:inline-block;vertical-align:-.18em;line-height:0}.ic svg{width:1.15em;height:1.15em;fill:currentColor}
 .hint{margin:0;text-align:center;font-size:13.5px;color:var(--sub);line-height:1.6}.hint b{color:var(--ink)}.hint small{display:block;font-size:12px}
 #lanes{position:relative;display:grid;gap:4px;min-height:30px}
 .row1{position:relative;height:26px}
@@ -293,6 +294,11 @@ const TR = (() => {
 })();
 const t = s => TR ? TR.t(s) : s;   // 画面の外に出る言葉（共有の文・ファイル名など）に使う
 const tf = (k, ...a) => t(k).replace(/\{(\d)\}/g, (_, i) => a[i] == null ? "" : a[i]);   // 太字などで分かれた文は、文ごと訳す（{0} に名前・時間などが入る）
+const ICO = {"●": "rec", "■": "stop", "▶": "play", "⛓": "chain", "⤴": "share"};   // 説明の文の記号は、ボタンと同じ絵で出す（訳したあとで置きかえる）
+function icons(n) { if (n.nodeType === 3) { const v = n.nodeValue, p = n.parentNode; if (!p || !/[●■▶⛓⤴]/.test(v) || !p.closest || !p.closest(".hint,.info,.hello,.toast")) return;
+    const f = document.createDocumentFragment(); for (const x of v.split(/([●■▶⛓⤴])/)) { if (!x) continue; if (ICO[x]) { const i = document.createElement("span"); i.className = "ic"; i.setAttribute("aria-label", x); i.innerHTML = P[ICO[x]]; f.appendChild(i); } else f.appendChild(document.createTextNode(x)); } p.replaceChild(f, n); return; }
+  if (n.nodeType === 1 && n.tagName !== "SCRIPT" && n.tagName !== "STYLE" && !n.closest(".ic")) for (const c of [...n.childNodes]) icons(c); }
+new MutationObserver(ms => { for (const m of ms) { if (m.type === "childList") m.addedNodes.forEach(icons); else icons(m.target); } }).observe(document.documentElement, {subtree: true, childList: true, characterData: true});
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const now = () => Math.floor(Date.now() / 1000);
 const HEX = /^[0-9a-f]{64}$/;
@@ -309,7 +315,7 @@ const P = {
   save: '<svg viewBox="0 0 24 24"><path d="M10.5 3h3v9h3.5L12 17.5 7 12h3.5zM5 19h14v2.5H5z"/></svg>',
   layer: '<svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM4.6 11.3 2 12.6l10 5 10-5-2.6-1.3L12 15z"/><path d="M17.5 15.5h2v2.5H22v2h-2.5v2.5h-2V20H15v-2h2.5z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M14.5 4.5 7 12l7.5 7.5 1.8-1.8L10.6 12l5.7-5.7z"/></svg>',
-  up: '<svg viewBox="0 0 24 24"><path d="M12 4.5 4.5 12l1.8 1.8 4.4-4.4V20h2.6V9.4l4.4 4.4 1.8-1.8z"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2.6"/><circle cx="7" cy="19" r="2.6"/><circle cx="17" cy="7.5" r="2.6"/><path d="M6 7h2v10H6z"/><path d="M17 10c0 4.2-3.3 5.6-9.2 6.4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',   // 分かれ道：重ねる前のテープへ
   heart: '<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13A4.7 4.7 0 0 1 11 6.4l1 1 1-1a4.7 4.7 0 0 1 6.7 6.6z"/></svg>',
   retake: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-2.6A5.4 5.4 0 1 1 12 6.6V10l5-4.7L12 1z"/></svg>',
   flag: '<svg viewBox="0 0 24 24"><path d="M5 2.5h2.2v19H5zM8.4 3.5H19l-2.6 4.6L19 12.7H8.4z"/></svg>',
@@ -320,7 +326,6 @@ const P = {
   lnk: '<svg viewBox="0 0 24 24"><path d="M10.2 13.8a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1.2 1.2 1.6 1.6 1.2-1.2a1.7 1.7 0 0 1 2.5 2.5l-3.3 3.3a1.7 1.7 0 0 1-2.5 0zm3.6-3.6a4 4 0 0 0-5.7 0l-3.3 3.3a4 4 0 0 0 5.7 5.7l1.2-1.2-1.6-1.6-1.2 1.2a1.7 1.7 0 0 1-2.5-2.5l3.3-3.3a1.7 1.7 0 0 1 2.5 0z"/></svg>',
   txt: '<svg viewBox="0 0 24 24"><path d="M4 5h16v2.5h-6.7V20h-2.6V7.5H4z"/></svg>',
   snd: '<svg viewBox="0 0 24 24"><path d="M9 4v10.5a3.5 3.5 0 1 0 2.5 3.4V8.5l7-1.5v5.5a3.5 3.5 0 1 0 2.5 3.4V2.5z"/></svg>',
-  file: '<svg viewBox="0 0 24 24"><path d="M6 2.5h8l4.5 4.5v14.5H6zM13 4v4h4"/><path d="M10 10.5v5.2a1.8 1.8 0 1 0 1.3 1.7v-5l2.7-.6v-1.5z" fill="#fff"/></svg>',
   re: '<svg viewBox="0 0 24 24"><path d="M10 5 3 11.5 10 18v-4c5 0 8.5 1.5 11 5.5-1-5.5-4-10.5-11-11.5z"/></svg>',
   mk: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm13 0h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>',
   tape: '<svg viewBox="0 0 24 24"><path d="M2 5h20v14H2zm2 2v10h16V7zm3.5 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm9 0a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM8 12.8h8v1.4H8z"/></svg>',
@@ -436,6 +441,7 @@ function loadAll() { return new Promise(ok => { if (!db) return ok([]); try { co
 // つながり（別の記録）：{v:6, a:テープ, b:テープ}＝「a のあとに b がつづく」。テープの中身は変えず、別のテープとして結ぶ
 // 声を録るたびに、元のテープ＋その声の、新しいテープが1本できる。声の途中で録れば「いっしょに」、最後のあとに録れば「続き」。ほかのテープをつなぐと、元のテープのあとにそのテープが続く
 // 名前：{v:6, n:名前, c:色(0-359), i:{u,x,m}アイコンの写真}（1人1つ。いちばん新しいものだけ使う）
+let NAMEW = 0;   // 開いてすぐ、名前の記録を待つ期限（この時刻までは一覧を描きなおさない）
 const items = new Map(), seen = new Set(), WHO = new Map(), LINKS = new Map(), DEL = new Map(), NAMES = new Map();   // NAMES：テープ:書いた人 → 変えた名前   // DEL：消すように頼まれた記録（印 → 頼んだ人）
 const clamp = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
 const clean = (s, n) => String(s || "").replace(STRIP, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -569,6 +575,7 @@ function audioOf(it) {   // このテープの声（元のテープの声のう�
   }
   return AU.get(it.id) || [];
 }
+const voiceW = a => { const x = a && a.src && items.get(a.src); return x && x.id === a.id && !parentOf(x) ? titleOf(x) : a && a.w; };   // はじめの声の名札は、テープの名前（変えていれば新しい名前）
 const rootOf = it => { let x = it; for (let n = 0, p; n < 5000 && (p = parentOf(x)); n++) x = p; return x; };
 function titleOf(it) { const x = rootOf(it), r = NAMES.get(x.id + ":" + x.pk); return r ? r.w : x.w || ""; }   // テープの名前＝はじめの声のひと言（作った人が変えていれば、その名前）
 const peopleOf = ls => [...new Set(ls.map(a => a.pk).filter(Boolean))];
@@ -592,6 +599,7 @@ function rowHTML(it, act = "") {
 }
 const leaves = () => (index(), [...items.values()].filter(it => !kidsOf(it.id).length).sort((a, b) => b.at - a.at));   // いちばん新しいテープだけ（前のテープは、新しいテープの中に入っている）
 function draw() {
+  if (dirty && NAMEW > Date.now()) return later();   // 開いてすぐ：名前の記録がそろうまで待つ（古い名前を一瞬出さない）
   if (!dirty) return; dirty = false; index(); drawMe();
   const list = leaves().filter(shown), n = list.length;
   $("list").innerHTML = n ? list.slice(0, LIMIT).map(it => rowHTML(it)).join("") + (n > LIMIT ? `<button class="more" data-act="more" aria-label="もっと見る">… ${n - LIMIT}</button>` : OLD.done ? "" : `<button class="more" data-act="older" aria-label="もっと見る"${OLD.busy ? " disabled" : ""}>…</button>`)
@@ -1041,7 +1049,7 @@ async function exportTape() {   // いま聞いている形（止めた声・音
     const ps = ls.map((l, i) => ({b: bs[i], g: l.g, rv: l.rv || 0, o: l.o || 0, fi: l.fi || 0, fo: l.fo || 0, pl: l.pl || 0})), sr = 48000;
     SHP.busy = "（まとめています）"; drawShp();
     const mix = await mixDown(ps, sr, 2, Math.ceil((spanOf(ps) + (ps.some(p => p.rv) ? 1.6 : .05)) * sr)), chs = [mix.getChannelData(0), mix.getChannelData(1)]; limit(chs, sr, 10 ** (-1 / 20));
-    const name = (clean(CUR.w, 40).replace(/[\\/:*?"<>|]/g, "") || "Tape chat") , f = await encodeFile(chs, sr, name);
+    const name = (clean(titleOf(CUR), 40).replace(/[\\/:*?"<>|]/g, "") || "Tape chat") , f = await encodeFile(chs, sr, name);
     if (!CUR || CUR.id !== id) return; SHP = {file: f}; window.__lastExport = {name: f.name, type: f.type, size: f.size}; drawShp();
   } catch (e) { SHP = null; drawShp(); toast("⚠ 音のファイルを作れませんでした（つながりを確かめて、もう一度）"); }
 }
@@ -1098,7 +1106,7 @@ function drawTape() {   // 声の横棒（名前・ひと言）。押すと、�
   const el = $("lanes"); if (!el) return; const ls = curLs(), mu = mutes(CUR ? CUR.id : ""), d = draft && draft.snd, jl = [];
   const D = Math.max(1, endOf(ls), d ? draft.P + d.d : 0, endOf(jl), recState ? PH + 5 : 0);
   const pos = a => `left:${(a.o / 1000 / D * 100).toFixed(2)}%;width:${Math.max(1.5, a.snd.d / D * 100).toFixed(2)}%`;
-  const lab = a => { const n = a.fl ? "それまでの声" : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
+  const lab = a0 => { const a = {...a0, w: voiceW(a0)}, n = a.fl ? "それまでの声" : ""; return n || a.w ? `<span>${n ? `<b>${esc(n)}</b>` : ""}${n && a.w ? " " : ""}${esc(a.w || "")}</span>` : ""; };
   // 声の頭に、録った人のアイコン。押すとその人のプロフィール（この声が録られたテープがいちばん上）。1本にした声は、押すと1本にする前のテープへ
   const av = (a, go) => { const st = `left:min(${(a.o / 1000 / D * 100).toFixed(2)}%, calc(100% - 24px))`;
     if (a.fl) return go && a.src ? `<button class="av" data-act="src" data-id="${a.src}" aria-label="1本にする前のテープへ" style="${st}"><i class="fc" style="background:var(--sub)">…</i></button>` : `<span class="av here" aria-hidden="true" style="${st}"><i class="fc" style="background:var(--sub)">…</i></span>`;
@@ -1129,10 +1137,10 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
   const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
     : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
-    : draft && draft.link ? ["ok", tf("⛓ 「{0}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>✓ つなぐ</b>", esc(titleOf(items.get(draft.link)) || t("名前のないテープ")))]
-    : draft && draft.keep ? ["ok", mutes(CUR.id).size ? tf("止めた声（{0}つ）を外して、いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>", mutes(CUR.id).size) : tf("いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>✓ 残す</b>")]
-    : d && d.imp ? ["ok", tf("✓ 取り込みました（{0}・{1}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", esc(d.imp), secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
-    : d ? ["ok", tf("✓ 録れました（{0}）。<b>▶</b> で聞いてみて、よければ <b>✓ 送る</b>", secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
+    : draft && draft.link ? ["ok", tf("⛓ 「{0}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>つなぐ</b>", esc(titleOf(items.get(draft.link)) || t("名前のないテープ")))]
+    : draft && draft.keep ? ["ok", mutes(CUR.id).size ? tf("止めた声（{0}つ）を外して、いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>残す</b>", mutes(CUR.id).size) : tf("いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>残す</b>")]
+    : d && d.imp ? ["ok", tf("✓ 取り込みました（{0}・{1}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>送る</b>", esc(d.imp), secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
+    : d ? ["ok", tf("✓ 録れました（{0}）。<b>▶</b> で聞いてみて、よければ <b>送る</b>", secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
     : sent ? (S.out.some(e => e.id === SENT) ? ["go", "送っています…（中継に届くまで、少しかかります）"] : ["ok", `✓ ${CUR.snd ? "送りました" : "残しました"}。${{pub: "だれでも聞けて、この上に録れます", priv: "共有（⤴）でリンクを送った人だけが聞けて、この上に録れます", self: "あなただけが聞けます"}[scopeOf(CUR)]}`])
     : PICK ? ["", "⛓ このテープのあとにつづくテープを、下から選んでください"]
     : LINKED ? ["ok", "⛓ つなぎました。下の「つながっているテープ」から行き来できます"]
@@ -1148,8 +1156,8 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
   const on = PLAY || LOADING, pl = cap(ib(on ? "stop" : "play", on ? "stop" : "play", on ? "止める" : "聞く", LOADING ? 'aria-busy="true"' : "", "big" + (LOADING ? " ld" : "")), LOADING ? "読み込み中" : on ? "止める" : "聞く");
   if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
   else if (IMPORTING) el.innerHTML = `<div class="tim" aria-label="ファイルから取り出しています">…</div>`;
-  else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "✓ つなぐ")}`;
-  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}${!CUR ? `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.w || "")}">` : rootOf(CUR).pk === ME && !draft.move ? `<input id="dn" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.name ?? titleOf(CUR))}">` : `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">`}${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "✓ 残す" : "✓ 送る")}`;
+  else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "つなぐ")}`;
+  else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}${!CUR ? `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.w || "")}">` : rootOf(CUR).pk === ME && !draft.move ? `<input id="dn" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.name ?? titleOf(CUR))}">` : `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">`}${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "残す" : "送る")}`;
   else el.innerHTML = `${pl}${cap(ib("rec", "rec", "ここから録る", "", "huge rec"), "録る")}${changed() ? cap(ib("keep", "keep", "残す", "", "big"), "残す") : ""}${CUR ? cap(ib("join", "chain", "つなぐ", `aria-pressed="${PICK}"`, "big" + (PICK ? " on" : "")), "つなぐ") : ""}`;
   if (R && !R.busy) { if (!PLAY) PLAY = {P0: draft.P, t0: R.t0 || ac().currentTime, end: 1e9}; tick(); }
   if (R && R.busy) drawTape();
@@ -1159,7 +1167,7 @@ function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つな
 function drawVc() {   // 選んだ声の調節：止める・音量・響き（3つだけ）
   const el = $("vc"); if (!el) return; const a = VSEL && curLs().find(x => x.id === VSEL); if (!a || !CUR || recState || hasDraft()) { el.innerHTML = ""; el.hidden = true; return; }
   const m = mutes(CUR.id).has(a.id), t = tweaks(CUR.id).get(a.id) || [a.g == null ? 1 : a.g, a.rv || 0], pc = Math.round(t[0] * 100);
-  el.hidden = false; el.innerHTML = `<span class="vch">${a.fl ? `<i class="fc" style="background:var(--sub)">…</i>` : face(a.pk)}<span>${a.fl ? "それまでの声" : esc(a.w || "この声")}</span></span>
+  el.hidden = false; el.innerHTML = `<span class="vch">${a.fl ? `<i class="fc" style="background:var(--sub)">…</i>` : face(a.pk)}<span>${a.fl ? "それまでの声" : esc(voiceW(a) || "この声")}</span></span>
     <button class="vbtn${m ? " on" : ""}" data-act="vmute" aria-pressed="${m}">${m ? "止めています（押すと鳴る）" : "止める"}</button>
     <label class="vrow"><span>音量</span><input type="range" id="vg" min="0" max="200" step="5" value="${pc}" aria-label="音量"${m ? " disabled" : ""}><b id="vgv">${pc}%</b></label>
     <div class="vrow" role="radiogroup" aria-label="響き"><span>響き</span>${["なし", "少し", "たっぷり"].map((n, i) => `<button class="vseg${t[1] === i ? " on" : ""}" data-act="vrv" data-v="${i}" role="radio" aria-checked="${t[1] === i}"${m ? " disabled" : ""}>${n}</button>`).join("")}</div>`;
@@ -1223,10 +1231,10 @@ async function post() {
   const sc = CUR ? scopeOf(CUR) : draft.scope || "pub", has = !!(draft.snd);
   if (ACTIVE && QRES[ACTIVE]) { const n = items.get(QRES[ACTIVE]); if (n) CUR = n; ACTIVE = 0; }   // 区切りのテープがもう送れていれば、その続きとしてふつうに送る
   const base = CUR, nm = draft.name; await renameRoot(base, nm);
-  const queue = async (ref, msg) => { try { await enqueue(draft.snd, draft.P, sc, draft.w, ref); } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); } SENDING = false; draft = null; ACTIVE = 0; drawTape(); drawRec(); toast(msg); };
+  const queue = async (ref, msg) => { try { await enqueue(draft.snd, draft.P, sc, draft.w, ref); } catch (e) { SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度「送る」を押してください"); } SENDING = false; draft = null; ACTIVE = 0; drawTape(); drawRec(); toast(msg); };
   if (ACTIVE && has) return queue({onq: ACTIVE}, "送る順番待ちに入れました。つながったら、順に送ります");   // 区切りのテープがまだ順番待ち：その続きとして並べる
   let ev; try { ev = await sendTake(CUR, draft.snd, draft.P, sc, draft.w, draft.keep); }
-  catch (e) { if (has && draft.snd.pcm) return queue(parRef(CUR), "送れなかったので、送る順番待ちに入れました。つながったら、順に送ります"); SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度 ✓ を押してください"); }
+  catch (e) { if (has && draft.snd.pcm) return queue(parRef(CUR), "送れなかったので、送る順番待ちに入れました。つながったら、順に送ります"); SENDING = false; drawRec(); return toast("⚠ 送れませんでした。もう一度「送る」を押してください"); }
   SENDING = false; draft = null; dirty = true; draw(); SENT = ev.id; openView(ev.id); toast(has ? "✓ 送りました" : "✓ 残しました");
 }
 async function sendTake(par, t, P, sc, w0, keep, q = null) {   // 1本の新しいテープを送る（✓ からも、送る順番待ちからも）。送れなければ投げる。q：順番待ち {pk：置く形, off, mx}
@@ -1253,7 +1261,7 @@ async function share(id) {   // 非公開のテープは、鍵をリンクの # 
   const it = items.get(id); if (it && it.room === SELF) return toast("自分だけのテープは、共有できません");
   const url = location.href.split("#")[0] + "#" + b64u(Sig.unhex(id.slice(0, 16))) + (it && it.room ? "-" + b64u(Sig.unhex(ROOMS[it.room].k)) : "");   // 印は頭の8バイトだけ（11文字）。前の長いリンクも開ける
   try { if (navigator.share) { await navigator.share({url}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(url); toast("⤴ リンクを写しました"); } catch (e) { toast(url); }
+  try { await navigator.clipboard.writeText(url); toast("✓ リンクを写しました"); } catch (e) { toast(url); }
 }
 
 // ---------- あなた（名前・アイコン・ほかのブラウザでも使う）／その人のテープ ----------
@@ -1388,7 +1396,7 @@ function dial(i, url, fails) {
   let ws; try { ws = new WebSocket(url); } catch (e) { return; }
   net.ws[i] = ws; ws.ok = false;
   const count = () => { net.up = net.ws.filter(w => w && w.ok).length; showNet(); };
-  ws.onopen = () => { ws.ok = true; fails = 0; count(); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL, KN], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
+  ws.onopen = () => { ws.ok = true; fails = 0; count(); if (!ws.nmd) NAMEW = Math.max(NAMEW, Date.now() + 1500); ws.pg = {n: 0, got: 0, min: now() + 1, s: since(KM)}; ws.send(JSON.stringify(["REQ", "all", {kinds: [KM], "#t": [NS], limit: PGN, ...since(KM)}])); ws.send(JSON.stringify(["REQ", "who", {kinds: [KP], "#t": [NS], limit: 2000, ...since(KP)}])); ws.send(JSON.stringify(["REQ", "del", {kinds: [5], "#t": [NS], limit: 2000, ...since(5)}])); ws.send(JSON.stringify(["REQ", "lnk", {kinds: [KL, KN], "#t": [NS], limit: 2000, ...since(KL)}])); ws.send(JSON.stringify(["REQ", "rep", {kinds: [KX], "#t": [NS], limit: 2000, ...since(KX)}])); if (MODS.length) ws.send(JSON.stringify(["REQ", "mod", {kinds: [KD], authors: MODS, "#t": [NS], limit: 10}])); need(); for (const e of S.out) ws.send(JSON.stringify(["EVENT", e])); subRooms(); if (WANT) setTimeout(older, 800); };
   ws.onmessage = async m => {
     let d; try { d = JSON.parse(m.data); } catch (e) { return; }
     if (d[0] === "EVENT" && d[1] === "kb") { const e = d[2]; if (e && e.kind === KB && HEX.test(String(e.pubkey)) && (e.tags || []).some(t => t[0] === "t" && t[1] === NS) && await Sig.verifyEvent(e)) { const o = KBS.get(e.pubkey); if (!o || o.created_at < e.created_at) KBS.set(e.pubkey, e); } }
@@ -1399,6 +1407,7 @@ function dial(i, url, fails) {
       if (pg.got >= PGN * 0.8 && pg.n < cap) { pg.n++; pg.got = 0; ws.send(JSON.stringify(["REQ", "pg", {kinds: [KM], "#t": [NS], until: pg.min - 1, limit: PGN, ...(pg.old || WANT ? {} : pg.s || {})}])); }
       else { if (pg.old) { pg.old = false; OLD.busy = Math.max(0, OLD.busy - 1); if (pg.got === 0 && !OLD.busy) OLD.done = true; dirty = true; later(); }
  } }
+    else if (d[0] === "EOSE" && d[1] === "lnk") { ws.nmd = true; NAMEW = 0; later(); }
     else if (d[0] === "EOSE" && d[1] === "need") { ws.send(JSON.stringify(["CLOSE", "need"])); need(); }
     else if (d[0] === "OK" && d[2] === true) { const n = S.out.length; S.out = S.out.filter(e => e.id !== d[1]); if (S.out.length !== n) { LS.set("out", S.out); showNet(); } }
   };
@@ -1406,7 +1415,7 @@ function dial(i, url, fails) {
 }
 function publish(ev) { S.out.push(ev); LS.set("out", S.out); const s = JSON.stringify(["EVENT", ev]); for (const w of net.ws) if (w && w.ok) try { w.send(s); } catch (e) {} showNet(); }
 function showNet() { try { hint(); } catch (e) {} const d = $("net"); d.className = "dot" + (net.up ? (S.out.length || QN ? " out" : " on") : ""); d.setAttribute("aria-label", !net.up ? "中継につないでいます" : S.out.length ? `送っています ${S.out.length}` : "つながっています"); }
-let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, 120); }
+let lt = 0; function later() { clearTimeout(lt); lt = setTimeout(draw, Math.max(120, NAMEW - Date.now())); }   // NAMEW：名前の記録を待つ期限
 
 
 // ---------- 注意・しくみ ----------
@@ -1426,10 +1435,11 @@ function openInfo(first) {   // ご案内（はじめて開いたときも、i �
     <p>${tf("声や楽器の音を、みんなで重ねていくテープです。登録はいりません。")}</p>
     ${LEG("play", tf("<b>聞く</b>：テープを開いて <b>▶</b>"))}
     ${LEG("rec", tf("<b>録る</b>：<b>●</b> を押すと、テープを流しながら録れます。途中から録ると<b>いっしょに</b>鳴り、最後まで聞いてから録ると<b>続き</b>になります。10分を過ぎると、そこまでを1本のテープとして送り、そのまま続きを録ります"))}
-    ${LEG("send", tf("<b>送る</b>：聞き返してよければ <b>✓</b>。新しいテープになり、元のテープもそのまま残ります"))}
-    ${LEG("share", tf("<b>共有</b>：リンクを送る・音のファイルにする"))}
+    ${LEG("send", tf("<b>送る</b>：聞き返して、よければ送ります。新しいテープになり、元のテープもそのまま残ります"))}
+    ${LEG("share", tf("<b>共有</b>：リンクを送る・音のファイルにする・ファイルから入れる"))}
     ${LEG("chain", tf("<b>つなぐ</b>：ほかのテープと結ぶ"))}
-    ${LEG("more", tf("<b>そのほか</b>：かくす・通報・消す"))}
+    ${LEG("up", tf("<b>前のテープ</b>：重ねる前のテープへもどる"))}
+    ${LEG("more", tf("<b>そのほか</b>：名前や公開範囲を変える・かくす・通報・消す"))}
     <p class="sub">${tf("電波がなくても録れます。送れなかったテープは、つながったら順に送ります。")}</p>
     <p class="sub">${tf("ボタンを長押しすると、説明が出ます。右上の丸から名前とアイコンを決められます。パスキーで守ると、機種を変えても同じあなたで使えます。")}</p>
     <h3>だれが聞けるか</h3>

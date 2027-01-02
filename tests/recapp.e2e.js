@@ -55,7 +55,8 @@ function relay(ws) {
       const live = e => (!f.ids || f.ids.includes(e.id)) && (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && Object.keys(f).filter(k => /^#[a-z]$/.test(k)).every(k => (e.tags || []).some(t => t[0] === k[1] && f[k].includes(t[1])));
       for (const s0 of [...subs]) if (s0.ws === ws && s0.id === d[1]) subs.delete(s0);
       const hit = store.filter(ok).sort((x, y) => y.created_at - x.created_at).slice(0, Number.isInteger(f.limit) ? f.limit : 1e9);
-      for (const e of hit) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok: live}); }
+      const go = () => { for (const e of hit) ws.send(JSON.stringify(["EVENT", d[1], e])); ws.send(JSON.stringify(["EOSE", d[1]])); subs.add({ws, id: d[1], ok: live}); };
+      const lag = RELAY.lag && RELAY.lag[d[1]]; if (lag) setTimeout(() => { try { go(); } catch (x) {} }, lag); else go(); }   // lag：この問い合わせだけ遅れて返す（遅い中継のまね）
     if (d[0] === "EVENT" && d[1].kind >= 30000 && d[1].kind < 40000) { const e = d[1], dt = ((e.tags || []).find(t => t[0] === "d") || [])[1]; const i = store.findIndex(x => x.kind === e.kind && x.pubkey === e.pubkey && ((x.tags || []).find(t => t[0] === "d") || [])[1] === dt); if (i >= 0) { if (store[i].created_at > e.created_at) { ws.send(JSON.stringify(["OK", e.id, false, "duplicate: older"])); return; } store.splice(i, 1); } }   // 差しかえ式（NIP-01）：同じ人・同じ種類・同じ d は、新しいものだけ
     if (d[0] === "EVENT" && d[1].kind === 5 && !RELAY.noDel) { const e = d[1], ids = (e.tags || []).filter(t => t[0] === "e").map(t => t[1]); for (let i = store.length - 1; i >= 0; i--) if (ids.includes(store[i].id) && store[i].pubkey === e.pubkey) store.splice(i, 1); }   // 中継も、本人の頼みなら消す（NIP-09）
     if (d[0] === "EVENT") { const e = d[1]; if (!store.some(x => x.id === e.id)) { store.push(e); for (const s of subs) if (s.ok(e)) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch (x) {} } ws.send(JSON.stringify(["OK", e.id, true, ""])); } });
@@ -137,9 +138,9 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   const hint = p => H(p, () => document.getElementById("hint").textContent);
   check("いま何をすればいいかが、ひと言で出る（● を押して話す…）", /を押して、話す/.test(await hint(A)));
   await A.click('[data-act="rec"]'); await until(() => H(A, () => !!document.getElementById("mtr")));
-  check("録っているあいだは「終わったら ■」", /終わったら ■/.test(await hint(A))); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
-  check("録り終えると、緑の知らせ「✓ 録れました（長さ）。▶ で聞いてみて、よければ ✓ 送る」", /✓ 録れました（0:0\d）.*✓ 送る/.test(await hint(A)) && await H(A, () => document.getElementById("hint").classList.contains("ok")));
-  check("ボタンの下に、何をするかが書いてある（録りなおす・聞く・✓ 送る）", await H(A, () => [...document.querySelectorAll("#tp .bt small")].map(x => x.textContent).join() === "録りなおす,聞く,✓ 送る"));
+  check("録っているあいだは「終わったら ■」（■ は止めるボタンと同じ絵）", await until(() => H(A, () => { const h = document.getElementById("hint"), i = [...h.querySelectorAll(".ic svg")].map(x => x.innerHTML), b = document.querySelector('#tp [data-act="recstop"] svg'); return /終わったら/.test(h.textContent) && !!b && i.includes(b.innerHTML); }), 3000)); await sleep(2500); await A.click('[data-act="recstop"]'); await until(() => H(A, () => !!document.querySelector('[data-act="post"]')), 30000);
+  check("録り終えると、緑の知らせ「✓ 録れました（長さ）。▶ で聞いてみて、よければ 送る」（▶ はボタンと同じ絵）", /✓ 録れました（0:0\d）.*よければ 送る/.test(await hint(A)) && await H(A, () => { const i = document.querySelector("#hint .ic svg"), b = document.querySelector('#tp [data-act="play"] svg'); return !!i && !!b && i.innerHTML === b.innerHTML && !/[▶✓]\s*送る/.test(document.getElementById("hint").textContent.replace(/^✓ 録れました/, "")); }) && await H(A, () => document.getElementById("hint").classList.contains("ok")));
+  check("ボタンの下に、何をするかが書いてある（録りなおす・聞く・✓ 送る）", await H(A, () => [...document.querySelectorAll("#tp .bt small")].map(x => x.textContent).join() === "録りなおす,聞く,送る"));
   check("止めると ↺ ▶ ✓ と、新しいテープなら だれが聞けるか（公開・非公開・自分だけ。はじめは公開）だけ（流していないので、ずらさない）", await H(A, () => [...document.querySelectorAll("#tp [data-act]")].map(b => b.dataset.act).join() === "scope,scope,scope,retake,play,post" && document.querySelector('#tp [data-act="scope"].on').dataset.v === "pub" && window.__lastTake.how === "なし"));
   check("ひとりで録った音は、そのまま（雑音消し・切り落としをしない＝ぶつぎれにならない）", await H(A, () => { const T = window.__lastTake, d = window.__recapp.draft().snd.pcm; if (T.gate !== 0 || !T.raw || T.raw.length !== d.length) return false; for (let i = 0; i < d.length; i++) if (d[i] !== T.raw[i]) return false; return true; }), await H(A, () => JSON.stringify({g: window.__lastTake.gate})));
   const v1 = await send(A);
@@ -187,7 +188,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
   check("● を長押しすると、短い説明が出る（途中なら いっしょに・最後のあとなら 続き）", /いっしょに.*続き/.test(await H(B, () => (document.querySelector(".tip") || {}).textContent || "")));
   await B.mouse.up(); await sleep(300);
   check("長押しのあとは、押したことにならない（録りはじめない）", await H(B, () => !document.getElementById("mtr")));
-  check("テープを開くと「▶ で聞く。● で この位置から いっしょに」", /▶ で聞く。● を押すと、この位置からいっしょに/.test(await hint(B)));
+  check("テープを開くと「▶ で聞く。● で この位置から いっしょに」（▶ ● はボタンと同じ絵）", /で聞く。\s*を押すと、この位置からいっしょに/.test(await hint(B)) && await H(B, () => document.querySelectorAll("#hint .ic svg").length === 2));
   check("聞く位置を示すものは1つだけ（帯と赤い線がひとつながり）", await H(B, () => !document.querySelector("input[type=range]") && document.querySelectorAll(".head").length === 1));
   { const rb = await (await B.$("#ruler")).boundingBox(); await B.mouse.click(rb.x + rb.width * .5, rb.y + rb.height / 2); }
   check("上の帯をさわると、そこへ動く（8秒のテープの真ん中＝4秒）", Math.abs(await H(B, () => window.__recapp.ph()) - 4) < .2);
@@ -739,6 +740,29 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await until(() => H(W2, id => window.__recapp.items.has(id), w2)); await sim(W2); await row(W2, w2); await W2.click('[data-act="rec"]'); await until(() => H(W2, () => !!document.getElementById("mtr"))); await sleep(900); await W2.click('[data-act="recstop"]'); await until(() => H(W2, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
     check("名前：ほかの人のテープに重ねるときは、名前ではなく「ひと言」の欄", await H(W2, () => { const i = document.getElementById("dw"); return !!i && /ひと言/.test(i.placeholder) && !document.getElementById("dn"); }));
     await W2.click('#tp [data-act="retake"]');
+  }
+  { // 絵と説明：前のテープは分かれ道の絵（共有と別）。説明の文の記号は、ボタンと同じ絵。ご案内に、画面のボタンがそろう
+    const X = await dev("X1", false); await H(X, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await X.click('[data-act="new"]'); await recFor(X, 900); const x1 = await send(X); await recFor(X, 900); const x2 = await send(X);
+    check("絵：前のテープのボタンは、共有のボタンと違う絵", await H(X, () => { const u = document.querySelector('.bar [data-act="up"] svg'), s = document.querySelector('.bar [data-act="share"] svg'); return !!u && !!s && u.innerHTML !== s.innerHTML && u.querySelectorAll("circle").length === 3; }));
+    check("絵：画面のどこにも ⤴ の記号が残らない（送ったあとの知らせも）", await H(X, () => !/⤴/.test(document.body.innerText)));
+    await X.click('.bar [data-act="close"]'); await X.click('[data-act="new"]'); await recFor(X, 900); await X.click('#tp [data-act="scope"][data-v="priv"]');
+    check("絵：非公開の説明の「共有」は、共有ボタンと同じ絵", await H(X, () => { const i = [...document.querySelectorAll("#hint .ic svg")].map(x => x.innerHTML), s = document.querySelector('.bar [data-act="share"] svg').innerHTML; return i.includes(s) && !/⤴/.test(document.getElementById("hint").textContent); }));
+    await X.click('#tp [data-act="retake"]'); await X.click('.bar [data-act="close"]');
+    await H(X, () => document.querySelector('[data-act="info"]') && document.querySelector('[data-act="info"]').click()); await X.waitForSelector(".sh.info");
+    check("ご案内：聞く・録る・送る・共有・つなぐ・前のテープ・そのほか の絵が、画面のボタンと同じ", await H(X, () => { const g = [...document.querySelectorAll(".info p > .ib svg")].map(x => x.innerHTML); return g.length === 7 && new Set(g).size === 7; }) && /名前や公開範囲を変える/.test(await H(X, () => document.querySelector(".info").textContent)) && !/よければ ✓/.test(await H(X, () => document.querySelector(".info").textContent)));
+  }
+  { // 名前を変えたテープ：はじめて開く端末でも、開きなおしても、古い名前が一瞬も出ない（名前の記録が遅れて届いても）
+    const Y1 = await dev("Y1", false); await H(Y1, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Y1.click('[data-act="new"]'); await recFor(Y1, 900); await Y1.fill("#dw", "旧い名前"); const y = await send(Y1);
+    await Y1.click('#sheet .bar [data-act="dots"]'); await Y1.click('#menu [data-act="rename"]'); await Y1.fill("#rn", "新しい名前"); await Y1.click('#menu [data-act="rnok"]');
+    await until(() => store.some(e => e.kind === 4164 && JSON.parse(e.content).w === "新しい名前"));
+    const watch = () => { window.__oldSeen = 0; new MutationObserver(() => { const l = document.getElementById("list"), s = document.getElementById("sheet"); if ((l && /旧い名前/.test(l.textContent)) || (s && !s.hidden && /旧い名前/.test(s.querySelector(".tt") ? s.querySelector(".tt").textContent : ""))) window.__oldSeen++; }).observe(document, {subtree: true, childList: true, characterData: true}); };
+    RELAY.lag = {lnk: 900};
+    const Y2 = await dev("Y2", false, "", watch); await until(() => H(Y2, id => window.__recapp.items.has(id), y), 15000); await sleep(1500);
+    check("名前：はじめて開く端末で、名前の記録が遅れて届いても、古い名前が一瞬も出ない", await H(Y2, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y2, () => document.getElementById("list").textContent)));
+    await Y1.context().addInitScript(watch); await Y1.reload(); await Y1.waitForFunction(() => window.__recapp && window.__recapp.net.up === 3); await sleep(1500);
+    check("名前：開きなおしても、古い名前が一瞬も出ない", await H(Y1, () => window.__oldSeen) === 0 && /新しい名前/.test(await H(Y1, () => document.getElementById("list").textContent)));
+    RELAY.lag = null;
+    await row(Y1, y); check("名前：はじめの声の名札も、新しい名前", await H(Y1, () => /新しい名前/.test(document.getElementById("lanes").textContent) && !/旧い名前/.test(document.getElementById("lanes").textContent)));
   }
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
