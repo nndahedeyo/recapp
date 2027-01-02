@@ -20,13 +20,14 @@ fs.writeFileSync("/tmp/hk_base.wav", wav(8, 196));
 // 取り込む試しのファイル：左右でちがう音の WAV（5秒）・音つきの動画（WebM 4秒）・音でないファイル
 require("child_process").execSync("ffmpeg -loglevel error -y -f lavfi -i 'sine=f=330:d=5' -f lavfi -i 'sine=f=550:d=5' -filter_complex '[0][1]amerge=inputs=2' -ar 44100 /tmp/rc_in.wav && ffmpeg -loglevel error -y -f lavfi -i testsrc=d=4:s=160x120:r=10 -f lavfi -i 'sine=f=440:d=4' -ac 2 -c:v libvpx-vp9 -c:a libopus -shortest /tmp/rc_in.webm");
 fs.writeFileSync("/tmp/rc_in.txt", "これは音ではありません");
-const FAIL = {on: false, after: 0};
+const FAIL = {on: false, after: 0}, SLOW = {blob: 0, wk: 0};   // SLOW：置き場・受け口の読み込みを遅くする（遅い回線のまね）
 const BL = /^https:\/\/(blossom\.primal\.net|blossom\.nostr\.build|blossom\.band|nostr\.download|cdn\.nostrcheck\.me)\//;   // まねの置き場
 const store = [], blobs = new Map(), gets = new Map(), swap = new Set(); let uploads = [], realSockets = 0; const puts = [], badAuth = [];
 const CORS = {"access-control-allow-origin": "*", "access-control-allow-methods": "PUT,GET,HEAD", "access-control-allow-headers": "*"};
 async function blossom(route) {
   const q = route.request(), u = new URL(q.url()), h = q.headers();
   if (q.method() === "OPTIONS") return route.fulfill({status: 204, headers: CORS});
+  if (q.method() === "GET" && SLOW.blob) await new Promise(z => setTimeout(z, SLOW.blob));
   if (q.method() === "PUT" && u.pathname === "/upload") {   // 置く許可を確かめる（本物の置き場と同じく：署名・kind 24242・この置き場あての server・指紋）
     let ev = null; try { ev = JSON.parse(Buffer.from(String(h.authorization || "").replace(/^Nostr /, ""), "base64").toString()); } catch (e) {}
     const tg = k => (ev && ev.tags || []).filter(t => t[0] === k).map(t => t[1]), body = q.postDataBuffer(), x = crypto.createHash("sha256").update(body).digest("hex");
@@ -79,11 +80,13 @@ const SIM = () => {
   AudioBufferSourceNode.prototype.start = function (w, ...a) { const c = this.context; if (c.__perf) { const f = c.__perf; c.__perf = null; f(w || c.currentTime); } return S0.call(this, w, ...a); };
   let s = 11; const r = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296 * 2 - 1;   // 32bit の整数で（小数で計算すると、同じ並びがくり返し、別の人の音がそっくりになる）
   navigator.mediaDevices.getUserMedia = async () => {
+    if (window.__simCfg.gumMs) await new Promise(z => setTimeout(z, window.__simCfg.gumMs));   // マイクを開くのに時間がかかる端末のまね
     const c = window.__recapp.ac(), k = window.__simCfg, sr = c.sampleRate;
     const tap = c.__tap = c.createGain(), spk = c.createDelay(1), room = c.createConvolver(), bg = c.createGain(), mix = c.createGain(), mic = c.createDelay(1), out = c.createMediaStreamDestination();
     spk.delayTime.value = k.spk; mic.delayTime.value = k.mic; bg.gain.value = k.bleed; room.normalize = false;
     const ir = c.createBuffer(1, Math.round(.15 * sr), sr), d = ir.getChannelData(0); d[0] = 1; d[Math.round(.003 * sr)] = .5; d[Math.round(.007 * sr)] = -.3; d[Math.round(.012 * sr)] = .25; for (let i = Math.round(.015 * sr); i < d.length; i++) d[i] += r() * .05 * Math.exp(-i / (.04 * sr)); room.buffer = ir;
-    C0.call(tap, spk); C0.call(spk, room); C0.call(room, bg); C0.call(bg, mix); C0.call(mix, mic); C0.call(mic, out);
+    const wm = c.createGain(); if (k.warm) { wm.gain.setValueAtTime(0, c.currentTime); wm.gain.setValueAtTime(1, c.currentTime + k.warm); }   // warm：iPhone のように、開いてしばらくマイクから 0 しか来ない
+    C0.call(tap, spk); C0.call(spk, room); C0.call(room, bg); C0.call(bg, mix); C0.call(mix, mic); C0.call(mic, wm); C0.call(wm, out);
     const nz = c.createBuffer(1, sr, sr), nd = nz.getChannelData(0); for (let i = 0; i < sr; i++) nd[i] = r() * .002; const ns = c.createBufferSource(); ns.buffer = nz; ns.loop = true; C0.call(ns, mix); S0.call(ns);
     c.__perf = w => { const pb = c.createBuffer(1, Math.round(6 * sr), sr), pd = pb.getChannelData(0); for (const t of [.25, .75, 1.25, 1.75, 3.25, 3.75, 4.25, 4.75]) for (let i = 0; i < .03 * sr; i++) pd[Math.round(t * sr) + i] = r() * .5; const p = c.createBufferSource(); p.buffer = pb; C0.call(p, mix); S0.call(p, w + k.spk + (k.late || 0)); };
     if (k.tone) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(300, c.currentTime); o.frequency.exponentialRampToValueAtTime(2400, c.currentTime + 30); g.gain.value = k.tone; C0.call(o, g); C0.call(g, mix); o.start(); }   // 弾く人のかわりに、まっすぐな音（つなぎ目の乱れが分かるように）
@@ -95,7 +98,7 @@ const SIM = () => {
 const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math.round(from * sr); i < x.length; i++) if (Math.abs(x[i]) > .2) return i / sr; return -1; };
   window.__db = (x, sr, a, b) => { let e = 0; for (let i = Math.round(a * sr); i < Math.round(b * sr); i++) e += x[i] * x[i]; return 10 * Math.log10(e / ((b - a) * sr) + 1e-20); }; };
 (async () => {
-  const srv = http.createServer((q, r) => { const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": /\.m?js$/.test(f) ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
+  const srv = http.createServer(async (q, r) => { if (SLOW.wk && /rec\.worklet\.js/.test(q.url)) await new Promise(z => setTimeout(z, SLOW.wk)); const f = path.join(ROOT, q.url.split("?")[0].replace(/\/$/, "/index.html")); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, {"content-type": /\.m?js$/.test(f) ? "text/javascript" : "text/html; charset=utf-8"}); r.end(fs.readFileSync(f)); }).listen(0);
   const U = "http://127.0.0.1:" + srv.address().port + (LIVEAPP ? "/" : "/test/");
   const MISS = new Set();
   const b = await chromium.launch({args: ["--autoplay-policy=no-user-gesture-required"]}), errs = [], outside = [];
@@ -148,6 +151,30 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     await row(Y1, y); check("名前：はじめの声の名札も、新しい名前", await H(Y1, () => /新しい名前/.test(document.getElementById("lanes").textContent) && !/旧い名前/.test(document.getElementById("lanes").textContent)));
   }
   };
+  const warmRec = async () => {   // 録りはじめ：マイクが生きるまで「準備中」。「録っています」が出たとたんに話しても、はじめから録れる
+    const K = await dev("K1", false); await H(K, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, warm: .9}); await K.click('[data-act="new"]'); await K.click('[data-act="rec"]');
+    check("録りはじめ：マイクがまだ無音のあいだは「準備中」（録っています、は出ない）", await until(() => H(K, () => !!document.querySelector('#tp [aria-label="マイクの準備をしています"]') && /マイクの準備/.test(document.getElementById("hint").textContent) && !document.getElementById("mtr")), 3000));
+    await until(() => H(K, () => !!document.getElementById("mtr")), 5000); await H(K, () => { const c = window.__recapp.ac(); c.__perf(c.currentTime); });   // 「録っています」が出たとたんに、話しはじめる
+    await sleep(2200); await K.click('[data-act="recstop"]'); await until(() => H(K, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    const on = await H(K, () => window.__onset(window.__lastTake.raw, window.__lastTake.sr, 0));
+    check("録りはじめ：「録っています」が出てすぐの最初の音から録れている（消えない）", on > .2 && on < .6, String(on));
+    await K.click('#tp [data-act="retake"]');
+    await K.click('[data-act="rec"]'); await until(() => H(K, () => !!document.querySelector('#tp [aria-label="マイクの準備をしています"]') || !!document.getElementById("mtr")), 3000);
+    if (await H(K, () => !document.getElementById("mtr"))) { await K.click('#tp [data-act="recstop"]'); check("録りはじめ：準備中に「やめる」と、何も残らずもとにもどる", await until(() => H(K, () => !!document.querySelector('#tp [data-act="rec"]') && !document.querySelector('#tp [data-act="post"]')), 3000)); }
+    else check("録りはじめ：2回目はマイクがすぐ生きる", true);
+  };
+  const recSpeed = async () => {   // 押してから「録っています」までの時間。遅い端末・遅い回線のまね（マイクを開くのに 0.5秒・受け口の読み込み 0.3秒・置き場 0.6秒）
+    const meas = p => H(p, () => new Promise(z => { const t = performance.now(); const mo = new MutationObserver(() => { if (document.getElementById("mtr")) { mo.disconnect(); z(Math.round(performance.now() - t)); } }); mo.observe(document.body, {subtree: true, childList: true}); document.querySelector('#tp [data-act="rec"]').click(); setTimeout(() => z(-1), 8000); }));
+    const cfg = () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, gumMs: 500};
+    SLOW.wk = 300; const S1 = await dev("S1", false); await H(S1, cfg); await S1.click('[data-act="new"]');
+    const a = await meas(S1); await sleep(1500); await S1.click('[data-act="recstop"]'); await until(() => H(S1, () => !!document.querySelector('#tp [data-act="post"]')), 30000); const s1 = await send(S1);
+    const S2 = await dev("S2", false); await until(() => H(S2, id => window.__recapp.items.has(id), s1)); await H(S2, cfg); await row(S2, s1); await H(S2, () => window.__recapp.setPH(0));
+    SLOW.blob = 600; const bt = await meas(S2); SLOW.blob = 0; SLOW.wk = 0; await sleep(600); await S2.click('[data-act="recstop"]');
+    console.log("TIME 新しいテープ " + a + "ms / ほかの人のテープに重ねる " + bt + "ms " + JSON.stringify(await H(S2, () => window.__recT || null)));
+    check("録りはじめ：遅い端末・回線でも、押してから「録っています」まで、新しいテープは 0.7秒以内・重ねるときも 1秒以内（待ちを重ねず、いっしょに進める）", a >= 0 && a < 700 && bt >= 0 && bt < 1000, a + " / " + bt);
+  };
+  if (process.env.ONLY === "speed") { await recSpeed(); await b.close(); srv.close(); console.log(bad ? `NG ${bad} 件` : "すべて OK"); process.exit(bad ? 1 : 0); }
+  if (process.env.ONLY === "warm") { await warmRec(); await b.close(); srv.close(); console.log(bad ? `NG ${bad} 件` : "すべて OK"); process.exit(bad ? 1 : 0); }
   if (process.env.ONLY === "name") { await nameFlash(); await b.close(); srv.close(); console.log(bad ? `NG ${bad} 件` : "すべて OK"); process.exit(bad ? 1 : 0); }
   const A = await dev("A", true); const A_SK = await H(A, () => JSON.parse(localStorage.getItem("recapp-test.sk")));
   check("はじめて開くと注意が出る（18歳未満・権利・消せない・公開をやめることがある）", /18歳未満/.test(await A.textContent("#sheet")) && /残ることがあります/.test(await A.textContent("#sheet")) && /公開をやめることがあります/.test(await A.textContent("#sheet")));
@@ -470,7 +497,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("途中から聞くと、その位置より前の切れ端は取らない", await H(Q, n => window.__lastPlay.n + window.__lastPlay.rest === n - 2 && window.__lastPlay.n <= 2, N), JSON.stringify(await H(Q, () => window.__lastPlay)));
     await Q.click('#tp [data-act="stop"]');
     // 刻んだテープ（ふつうの音：はっきりした音の頭がある）の上に録る
-    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Q.click('[data-act="close"]'); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(6000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1, tone: .05});   /* 切れ目なく鳴る音（つなぎ目のところが無音だと、差し引きを測れない） */ await Q.click('[data-act="close"]'); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]'); await until(() => H(Q, () => !!document.getElementById("mtr"))); await sleep(6000); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
     await Q.click('#tp [data-act="scope"][data-v="pub"]'); const qb = await send(Q);
     check("（ふつうの音のテープも刻まれている）", await H(Q, v => !!window.__recapp.items.get(v).snd.c, qb));
     await H(Q, () => { window.__simCfg = {spk: .03, mic: .015, bleed: .4}; window.__recapp.setPH(0); window.__lastPlay = null; });
@@ -542,7 +569,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     const G = await dev("G", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
     check("運用の録音は1本10分まで", /RECMAX = T\.recmax \|\| 600,/.test(fs.readFileSync(path.join(ROOT, LIVEAPP ? "index.html" : "test/index.html"), "utf8")));
     const mine = () => H(G, () => [...window.__recapp.items.values()].filter(i => i.pk === window.__recapp.ME && i.snd).sort((a, b) => a.snd.o - b.snd.o).map(i => ({id: i.id, on: i.on || "", o: i.snd.o, d: i.snd.d})));
-    await H(G, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await G.click('[data-act="new"]'); await G.click('[data-act="rec"]');
+    await H(G, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1, tone: .05}); /* 切れ目なく鳴る音（無音で頭が詰まると、すきまに見える） */ await G.click('[data-act="new"]'); await G.click('[data-act="rec"]');
     const gotTwo = await until(async () => (await mine()).length >= 2, 30000);
     check("区切りの長さを過ぎると、そこまでを新しいテープとして送り、録音は止めずに続ける", gotTwo && await H(G, () => !!document.getElementById("mtr") && !document.querySelector('#tp [data-act="post"]')), JSON.stringify(await mine()));
     await sleep(700); await G.click('[data-act="recstop"]'); await until(() => H(G, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
@@ -556,7 +583,7 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     const Q = await dev("Q", false, "", () => { window.HAKABA_TEST = {recmax: 2}; });
     const mine = () => H(Q, () => [...window.__recapp.items.values()].filter(i => i.pk === window.__recapp.ME && i.snd).sort((a, b) => a.snd.o - b.snd.o).map(i => ({id: i.id, on: i.on || "", o: i.snd.o, d: i.snd.d})));
     FAIL.on = true; FAIL.after = 0;
-    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1}); await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]');
+    await H(Q, () => window.__simCfg = {spk: .02, mic: .01, bleed: 0, solo: 1, tone: .05}); /* 切れ目なく鳴る音（無音で頭が詰まると、すきまに見える） */ await Q.click('[data-act="new"]'); await Q.click('[data-act="rec"]');
     const q2 = await until(() => H(Q, () => window.__recapp.qn() >= 2), 40000);
     check("順番待ち：置き場に置けなくても、録音は止まらず、区切りのテープが順番待ちにたまる", q2 && await H(Q, () => !!document.getElementById("mtr")) && (await mine()).length === 0, String(await H(Q, () => window.__recapp.qn())));
     await sleep(600); await Q.click('[data-act="recstop"]'); await until(() => H(Q, () => !!document.querySelector('#tp [data-act="post"]')), 30000);
@@ -784,6 +811,8 @@ const MEAS = () => { window.__onset = (x, sr, from = .15) => { for (let i = Math
     check("ご案内：聞く・録る・送る・共有・つなぐ・前のテープ・そのほか の絵が、画面のボタンと同じ", await H(X, () => { const g = [...document.querySelectorAll(".info p > .ib svg")].map(x => x.innerHTML); return g.length === 7 && new Set(g).size === 7; }) && /名前や公開範囲を変える/.test(await H(X, () => document.querySelector(".info").textContent)) && !/よければ ✓/.test(await H(X, () => document.querySelector(".info").textContent)));
   }
   await nameFlash();
+  await warmRec();
+  await recSpeed();
   // 言葉：英語の端末では、主な画面に日本語が残らない（表のとおりに置きかわる）。アラビア語は右から左。どの言語でも画面のエラーなし
   { const JPX = /[\u3040-\u30ff\u3400-\u9fff]/;
     const left = p => H(p, () => { const JP = /[\u3040-\u30ff\u3400-\u9fff]/, out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

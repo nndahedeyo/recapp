@@ -621,7 +621,7 @@ function unlock() {   // 押したその場で音の出口を開く（iPhone は
   try { if (navigator.audioSession && navigator.audioSession.type !== "play-and-record") navigator.audioSession.type = "playback"; } catch (e) {}
   if (AC && !recState && (AC.state === "closed" || AC.state === "interrupted" || AC.__stuck)) freshAC();   // 電話・ほかのアプリ・録音のあとで止まったままなら、押したその場で作りなおす
   const c = ac(); if (c.state !== "running") c.resume().catch(() => {});
-  if (!UNL) { UNL = true; try { const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) {} }
+  if (!UNL) { UNL = true; try { if (!WK && c.audioWorklet) { WK = c.audioWorklet.addModule("rec.worklet.js"); WK.catch(() => { WK = null; }); } } catch (e) {} try { const b = c.createBuffer(1, 1, c.sampleRate), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) {} }
   return c;
 }
 async function running(c) {   // 音の出口が動くのを待つ（待ちすぎない：1.5秒）
@@ -689,7 +689,7 @@ function monBus(c, dst) {   // 録るあいだの聞こえ方（同じものを�
 }
 function mixDown(ps, sr, ch, len, mon) {   // いくつもの層を、1本の音に書き出す（端末の中だけで）
   const oc = new OfflineAudioContext(ch, Math.max(1, len), sr), dst = mon ? monBus(oc, oc.destination) : oc.destination;
-  for (const p of ps) begin(chain(oc, p, dst), p, Math.max(0, p.o) / 1000, Math.max(0, -p.o) / 1000);
+  for (const p of ps) begin(chain(oc, p, dst), p, Math.max(0, p.o) / 1000 + (p.sk || 0), Math.max(0, -p.o) / 1000 + (p.sk || 0));
   return oc.startRendering();
 }
 let live = new Map();   // 流しているあいだも、音量と左右はすぐ効く
@@ -711,7 +711,7 @@ async function playMany(ls, mon) {   // いくつもの層を、同じ時刻か�
   if (my !== PT) return 0;
   const t0 = c.currentTime + .15;
   live = new Map(); const dst = mon ? monBus(c, c.destination) : c.destination;
-  const go = (p, solo) => { const n = chain(c, {...p, p: p.p || (solo ? 1e-6 : 0)}, dst), w = t0 + p.o / 1000, at = Math.max(w, t0, c.currentTime + .02); begin(n, p, at, Math.max(0, at - w)); playing.push(n.s); if (p.tid && solo) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } return at > w + .001; };
+  const go = (p, solo) => { const n = chain(c, {...p, p: p.p || (solo ? 1e-6 : 0)}, dst), w = t0 + p.o / 1000, at = Math.max(w, t0, c.currentTime + .02); p.sk = Math.max(0, at - Math.max(w, t0)); begin(n, p, at, Math.max(0, at - w));   /* sk：遅れて届いて、頭を鳴らせなかった長さ（差し引くときも、そこは鳴っていないものとする） */ playing.push(n.s); if (p.tid && solo) { if (!live.has(p.tid)) live.set(p.tid, []); live.get(p.tid).push({n, lg: p.lg == null ? 1 : p.lg, lp: p.lp || 0}); } return at > w + .001; };
   for (const p of out) go(p, out === ps);
   nowMix = {t0, ps, mon: !!mon};
   const late = {n: 0, k: 0};
@@ -719,26 +719,34 @@ async function playMany(ls, mon) {   // いくつもの層を、同じ時刻か�
   window.__lastPlay = {mon: !!mon, n: ps.length, rest: rest.length, later: 0, late: 0, srcs: out.length, gains: ps.map(p => p.g), rvs: ps.map(p => p.rv), pans: ps.map(p => p.p), xs: ps.map(p => p.x), offs: ps.map(p => p.o), t0, at: Date.now() + (t0 - c.currentTime) * 1000}; return t0;   // 試験で、何をどの音量でいつ流したかを確かめる
 }
 // 録る：マイクの音を、流している音と同じ時計で受け取る。止めたら、始まりを自動で合わせ、マイクに入った流した音を差し引く
-let WK = null;
+let WK = null, RECX = 0;   // RECX：準備中に「やめる」と進む
 async function recStart(base) {
   if (!navigator.mediaDevices || !window.AudioWorkletNode) return toast("この端末では録音できません");
-  let c = unlock(); if (!await running(c)) { c = freshAC(); if (!await running(c)) { c.__stuck = true; return toast("⚠ 音の出口が開きませんでした。もう一度 ● を"); } }
+  const x = RECX, T0 = performance.now(), TM = window.__recT = {};   // 押してから録りはじめるまでを短く：マイク・受け口・流す音の読み込みを、いっしょに進める
   try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
-  let st; try { st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); } catch (e) { session(); return toast("マイクを使えませんでした"); }
-  try { if (!WK) WK = c.audioWorklet.addModule("rec.worklet.js"); await WK; } catch (e) { WK = null; st.getTracks().forEach(t => t.stop()); session(); return toast("この端末では録音できません"); }
+  let c = unlock(); const gum = navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}); gum.catch(() => {});
+  try { for (const l of pieces(base)) if (l.snd && !l.b && (!l.pl || l.o < WIN)) bufOf(l.snd).catch(() => {}); } catch (e) {}   /* 重ねる音は、マイクの準備のあいだに読み込んでおく */
+  if (!await running(c)) { c = freshAC(); if (!await running(c)) { c.__stuck = true; gum.then(st => st.getTracks().forEach(t => t.stop()), () => {}); return toast("⚠ 音の出口が開きませんでした。もう一度 ● を"); } }
+  if (!WK) WK = c.audioWorklet.addModule("rec.worklet.js"); const wk = WK;
+  let st; try { st = await gum; } catch (e) { session(); return toast("マイクを使えませんでした"); } TM.gum = performance.now() - T0;
+  try { await wk; } catch (e) { WK = null; st.getTracks().forEach(t => t.stop()); session(); return toast("この端末では録音できません"); } TM.wk = performance.now() - T0;
+  if (x !== RECX) { st.getTracks().forEach(t => t.stop()); session(); return; }   /* 準備中に「やめる」 */
   const src = c.createMediaStreamSource(st), n = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]}), mute = c.createGain(); mute.gain.value = 0;
   const R = recState = {st, src, n, mute, blocks: [], sr: c.sampleRate, base, t0: 0};
   n.port.onmessage = onRec(R);
-  src.connect(n); n.connect(mute).connect(c.destination); drawRec();
-  const t0 = await playMany(base, true).catch(() => 0);
-  R.t0 = t0 || c.currentTime + .05; R.mix = t0 ? nowMix : null; R.lim = setTimeout(recSplit, RECMAX * 1000);   // 1本は10分まで（置き場に置ける大きさに収める）。過ぎたら、そこまでを送って、続きを録りつづける
+  src.connect(n); n.connect(mute).connect(c.destination); drawRec();   // まだ「準備中」：マイクから本当に音が届くまで待つ（iPhone は、開いてしばらく無音の 0 しか来ない。その間に話した声が消えていた）
+  await new Promise(z => { R.live = z; if (R.liveT != null) z(); setTimeout(z, 2500); }); R.live = null; TM.live = performance.now() - T0;
+  if (recState !== R || R.stopping) return;
+  const t0 = await playMany(base, true).catch(() => 0); TM.ready = performance.now() - T0;
+  if (recState !== R || R.stopping) return;
+  R.t0 = t0 || Math.max(R.liveT || 0, c.currentTime - .05); R.mix = t0 ? nowMix : null; R.ready = true; drawRec();   /* 録りはじめ＝マイクが生きた時（流すときは、流しはじめ）。ここで「録っています」 */ R.lim = setTimeout(recSplit, RECMAX * 1000);   // 1本は10分まで（置き場に置ける大きさに収める）。過ぎたら、そこまでを送って、続きを録りつづける
 }
-const onRec = R => e => { if (e.data === "done") R.done && R.done(); else { R.blocks.push(e.data); let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
+const onRec = R => e => { if (e.data === "done") R.done && R.done(); else if (e.data.live != null) { if (R.liveT == null) { R.liveT = e.data.live / R.sr; if (R.live) R.live(); } } else { R.blocks.push(e.data); if (R.liveT == null) { const d = e.data.d; for (let i = 0; i < d.length; i++) if (d[i] !== 0) { R.liveT = (e.data.f + i) / R.sr; if (R.live) R.live(); break; } }   /* はじめて 0 でない音が来た＝マイクが生きた */ let m = 0; for (const v of e.data.d) m = Math.max(m, Math.abs(v)); R.peak = Math.max(m, (R.peak || 0) * .7); } };   // 入る音の大きさ（メーターに出す）
 let SPLITP = null;   // 10分の区切りで送っているところ（✓ で送る前に、これを待つ：続きの親になるため）
 async function recSplit() {   // 10分たったら：マイクは止めずに新しい受け口で続きを受けはじめ、ここまでを1本の新しいテープとして「送る順番待ち」へ（つながっていれば、すぐ送る）。続きは、そのテープの最後のあとへ
   const R = recState; if (!R || R.stopping || !draft) return; const c = R.n.context;
   const n2 = new AudioWorkletNode(c, "hk-rec", {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1]});
-  const R2 = {st: R.st, src: R.src, n: n2, mute: R.mute, blocks: [], sr: R.sr, base: [], t0: 0, mix: null, peak: R.peak}; n2.port.onmessage = onRec(R2);
+  const R2 = {st: R.st, src: R.src, n: n2, mute: R.mute, blocks: [], sr: R.sr, base: [], t0: 0, mix: null, peak: R.peak, ready: true, liveT: 0}; n2.port.onmessage = onRec(R2);
   R.src.connect(n2); n2.connect(R.mute); R2.t0 = c.currentTime; recState = R2; R2.lim = setTimeout(recSplit, RECMAX * 1000);
   const par = CUR, P1 = draft.P, sc = par ? scopeOf(par) : draft.scope || "pub", w = draft.w, cut = R2.t0 - R.t0, ref = ACTIVE ? {onq: ACTIVE} : parRef(par);
   draft = {P: P1 + cut, snd: null, scope: sc}; let done; SPLITP = new Promise(z => done = z); R2.latP = SPLITP;
@@ -753,10 +761,12 @@ async function recSplit() {   // 10分たったら：マイクは止めずに新
 }
 function session() { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {} }   // 録り終えたら、ふつうの音量に戻す
 async function recStop() {
-  const R = recState; if (!R || R.stopping) return; R.stopping = true; clearTimeout(R.lim);
+  const R = recState; if (!R && STARTING) { RECX++; return; }   // 受け口ができる前に「やめる」
+  if (!R || R.stopping) return; R.stopping = true; clearTimeout(R.lim);
   await new Promise(z => { R.done = z; R.n.port.postMessage("end"); setTimeout(z, 800); });
   try { R.src.disconnect(); R.n.disconnect(); R.mute.disconnect(); } catch (e) {}
   R.st.getTracks().forEach(t => t.stop()); stop(); session();
+  if (!R.ready) { recState = null; drawRec(); return; }   // 準備中にやめた：何も録っていない
   R.busy = true; drawRec();
   let take = null; try { take = await alignTake(R); } catch (e) {}
   recState = null; if (take && draft) { take.a = 0; take.b = 0; take.rv = false; draft.snd = take; take.pk = packTake(take).catch(() => null); } else toast("短すぎて録れませんでした"); drawRec();   // 聞きなおしているあいだに、置く形（Opus）にしておく（端末の中だけ。✓ を押したら置くだけ）
@@ -1134,9 +1144,9 @@ let SENT = "", SENDING = false;   // 送ったばかりのテープ・送って�
 const cap = (btn, t) => `<span class="bt">${btn}<small>${t}</small></span>`;   // ボタンの下に、何をするかを
 const SCOPE_TXT = {pub: "公開：だれでも聞けて、みんなの一覧に出ます", priv: "非公開：共有（⤴）でリンクを送った人だけが聞けます（鍵をかけて置きます）", self: "自分だけ：あなただけが聞けます（鍵をかけて置きます）"};
 let HINT = ""; function hint() {   // いま何が起きたか・次に何をすればいいかを、ひと言で（できたことは緑、録っているあいだは赤）
-  const el = $("hint"); if (!el) return; const R = recState, d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
+  const el = $("hint"); if (!el) return; const R = recState || (STARTING ? PREP : null), d = draft && draft.snd, sent = SENT && CUR && CUR.id === SENT;
   const [k, h] = SENDING ? ["go", "送っています…（声を整えて、置き場に置いています）"]
-    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
+    : R ? (R.busy ? ["go", "整えています…（ずれ合わせ・雑音消し）"] : !R.ready ? ["go", "マイクの準備をしています…　「● 録っています」が出たら話してください"] : ["rec", `● 録っています <b>${secOf(Math.max(0, PH - draft.P))}</b>　終わったら <b>■</b>${R.mix ? `<small>流れる音が小さいときは、いま端末の音量ボタンで上げてください（録るあいだの音量は、別に覚えられます）。イヤホンなら、録音にかぶりません</small>` : ""}`])
     : draft && draft.link ? ["ok", tf("⛓ 「{0}」を、このテープのあとにつなぎます。どちらのテープもそのまま残り、行き来できるようになります。よければ <b>つなぐ</b>", esc(titleOf(items.get(draft.link)) || t("名前のないテープ")))]
     : draft && draft.keep ? ["ok", mutes(CUR.id).size ? tf("止めた声（{0}つ）を外して、いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>残す</b>", mutes(CUR.id).size) : tf("いまの音量・響きのまま、<b>新しいテープ</b>として残します。元のテープもそのまま。よければ <b>残す</b>")]
     : d && d.imp ? ["ok", tf("✓ 取り込みました（{0}・{1}）。いまの位置に置きます。<b>▶</b> で聞いてみて、よければ <b>送る</b>", esc(d.imp), secOf(d.d)) + `<small>${SCOPE_TXT[draft.scope || "pub"]}</small>`]
@@ -1151,10 +1161,10 @@ let HINT = ""; function hint() {   // いま何が起きたか・次に何をす
   const x = k + "|" + h; if (x !== HINT) { HINT = x; el.className = "hint" + (k ? " st " + k : ""); el.innerHTML = h; }
 }
 function drawRec() {   // 下のボタン：▶ 聞く・● 録る・⛓ つなぐ。録ったあと・選んだあとは ↺・▶・✓（ボタンの下に、何をするかを書く）
-  const el = $("tp"); if (!el) return; const R = recState, d = hasDraft();
+  const el = $("tp"); if (!el) return; const R = recState || (STARTING ? PREP : null), d = hasDraft();
   if (!R && PLAY && PLAY.end === 1e9) { PLAY = null; cancelAnimationFrame(raf); if (draft) setPH(draft.P); }   // 録り終えたら、録りはじめの位置にもどす
   const on = PLAY || LOADING, pl = cap(ib(on ? "stop" : "play", on ? "stop" : "play", on ? "止める" : "聞く", LOADING ? 'aria-busy="true"' : "", "big" + (LOADING ? " ld" : "")), LOADING ? "読み込み中" : on ? "止める" : "聞く");
-  if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
+  if (R) el.innerHTML = R.busy ? `<div class="tim" aria-label="整えています">…</div>` : !R.ready ? `<div class="tim" aria-label="マイクの準備をしています">…</div>${cap(ib("recstop", "stop", "やめる", "", "big"), "やめる")}` : `<div class="meter" id="mtr"><i></i></div>${cap(ib("recstop", "stop", "止める", "", "huge rec"), "止める")}`;
   else if (IMPORTING) el.innerHTML = `<div class="tim" aria-label="ファイルから取り出しています">…</div>`;
   else if (d && draft.link) el.innerHTML = `${cap(ib("retake", "retake", "やめる", "", "big"), "やめる")}${cap(ib("post", "chain", "つなぐ", SENDING ? "disabled" : "", "huge go"), "つなぐ")}`;
   else if (d) el.innerHTML = `${!CUR ? `<div class="scp" role="radiogroup" aria-label="だれが聞けるか">${Object.entries(SCOPES).map(([k, n]) => `<button class="vseg${(draft.scope || "pub") === k ? " on" : ""}" data-act="scope" data-v="${k}" role="radio" aria-checked="${(draft.scope || "pub") === k}">${k === "pub" ? "" : P.lock}${n}</button>`).join("")}</div>` : ""}${!CUR ? `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.w || "")}">` : rootOf(CUR).pk === ME && !draft.move ? `<input id="dn" class="dw" maxlength="${WMAX}" placeholder="テープの名前（なくてもよい）" aria-label="テープの名前" value="${esc(draft.name ?? titleOf(CUR))}">` : `<input id="dw" class="dw" maxlength="${WMAX}" placeholder="ひと言（なくてもよい）" aria-label="ひと言" value="${esc(draft.w || "")}">`}${cap(ib("retake", "retake", draft.keep ? "やめる" : "録りなおす", "", "big"), draft.keep ? "やめる" : "録りなおす")}${pl}${cap(ib("post", draft.keep ? "keep" : "send", draft.keep ? "残す" : "送る", SENDING ? "disabled" : "", "huge go"), draft.keep ? "残す" : "送る")}`;
@@ -1201,12 +1211,13 @@ async function playFrom(P) {   // いまの位置から流す（録った声・�
 }
 const stopAll = () => { stop(); PT++; LOADING = 0; PLAY = null; cancelAnimationFrame(raf); };
 async function draftBuf() { const t = draft && draft.snd; if (!t) return null; const c = ac(); if (t.chs) { const b = c.createBuffer(t.chs.length, t.chs[0].length, t.sr); t.chs.forEach((x, k) => b.copyToChannel(x, k)); return b; } if (t.pcm) { const x = await takePcm(t), b = c.createBuffer(1, x.length, t.sr); b.copyToChannel(x, 0); return b; } return c.decodeAudioData(await t.blob.arrayBuffer()).catch(() => null); }
-let STARTING = false;
+let STARTING = false; const PREP = {ready: false};   // 押してから受け口ができるまでも「準備中」
 async function recHere() {   // ● いまの位置から、いま聞こえている声を流しながら録る
-  if (STARTING || recState) return; STARTING = true; try { await recHere0(); } finally { STARTING = false; }
+  if (STARTING || recState) return; STARTING = true; try { await recHere0(); } finally { STARTING = false; drawRec(); }
 }
 async function recHere0() {
   stopAll(); PICK = false; const P = PH; draft = {P, snd: null, scope: CUR ? scopeOf(CUR) : (LS.get("scope", "pub") in SCOPES ? LS.get("scope", "pub") : "pub")}; const base = lsFrom(liveLs(), P).filter(l => l.o + (l.snd.d || 0) * 1000 > 0);
+  drawRec(); hint();   /* 押したその場で「準備中」 */
   await recStart(base); if (!recState) { draft = null; drawRec(); return; } PLAY = {P0: P, t0: recState.t0, end: 1e9}; drawTape(); drawPick(); tick();
 }
 async function flatten(ls) {   // 前の声を、そのままの大きさで1本に（大きさはそろえない）

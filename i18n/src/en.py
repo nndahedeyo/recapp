@@ -125,7 +125,9 @@ T = {
 "✓ 公開範囲を変えました（元のテープは消しました）": "✓ Changed who can listen (the original was deleted)",
 "テープの名前（なくてもよい）": "Tape name (optional)",
 "<b>前のテープ</b>：重ねる前のテープへもどる": "<b>Previous tape</b>: go back to the tape this was layered on",
-"⚠ 送れませんでした。もう一度「送る」を押してください": "⚠ Couldn't send. Please press Send again"
+"⚠ 送れませんでした。もう一度「送る」を押してください": "⚠ Couldn't send. Please press Send again",
+"マイクの準備をしています…　「● 録っています」が出たら話してください": "Getting the mic ready… Start talking when \"● Recording\" appears",
+"マイクの準備をしています": "Getting the mic ready"
 }
 P = [
  [r"(\d+)分で区切りました。✓ 送ってから、つづきを ● で録れます", "Stopped at $1 min. Press ✓ to send, then ● to record what comes next"],

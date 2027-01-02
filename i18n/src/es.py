@@ -73,6 +73,8 @@ T, P = build([
 "Nombre de la cinta (opcional)", 
 "<b>Cinta anterior</b>: volver a la cinta sobre la que se grabó", 
 "⚠ No se pudo enviar. Pulsa «Enviar» otra vez", 
+"Preparando el micrófono… Empieza a hablar cuando aparezca «● Grabando»", 
+"Preparando el micrófono", 
 ], ["Se cortó a los $1 min. Pulsa ✓ para enviar y luego ● para grabar lo que sigue", "A las cintas de antes de unir en $1", "⚠ No se pudieron cargar $1 sonido(s)",
     "⚠ Se detuvo a medias: no se pudo guardar ($1). Pulsa otra vez para continuar", "Cintas que grabaste ($1)", "Cintas que grabó esta persona ($1)",
     "Añadiendo ejemplos $1 / $2", "Enviando $1", "Creando el archivo de audio… $1 / $2", "Perfil de $1"])

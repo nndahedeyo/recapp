@@ -73,6 +73,8 @@ T, P = build([
 "Nome da fita (opcional)", 
 "<b>Fita anterior</b>: voltar para a fita de antes", 
 "⚠ Não foi possível enviar. Toque em \"Enviar\" de novo", 
+"Preparando o microfone… Comece a falar quando aparecer \"● Gravando\"", 
+"Preparando o microfone", 
 ], ["Cortado aos $1 min. Toque ✓ para enviar e depois ● para gravar a continuação", "Para as fitas antes de juntar em $1", "⚠ Não foi possível carregar $1 som(ns)",
     "⚠ Parou no meio: não foi possível guardar ($1). Toque de novo para continuar", "Fitas que você gravou ($1)", "Fitas que esta pessoa gravou ($1)",
     "Adicionando exemplos $1 / $2", "Enviando $1", "Criando o arquivo de áudio… $1 / $2", "Perfil de $1"])

@@ -73,6 +73,8 @@ T, P = build([
 "Nom de la cassette (facultatif)", 
 "<b>Cassette précédente</b> : revenir à la cassette d'avant", 
 "⚠ Envoi impossible. Appuyez de nouveau sur « Envoyer »", 
+"Préparation du micro… Commencez à parler quand « ● Enregistrement » apparaît", 
+"Préparation du micro", 
 ], ["Arrêté à $1 min. Appuyez sur ✓ pour envoyer, puis sur ● pour enregistrer la suite", "Vers les cassettes avant la fusion en $1", "⚠ Impossible de charger $1 son(s)",
     "⚠ Arrêté en cours : stockage impossible ($1). Appuyez encore pour continuer", "Cassettes que vous avez enregistrées ($1)", "Cassettes enregistrées par cette personne ($1)",
     "Ajout d'exemples $1 / $2", "Envoi $1", "Création du fichier audio… $1 / $2", "Profil de $1"])
